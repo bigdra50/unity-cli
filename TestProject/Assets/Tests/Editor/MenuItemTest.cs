@@ -82,8 +82,9 @@ namespace UnityBridge
             }
         }
 
-        [Test]
-        public void Context_SelectedAsset_IsInvoked()
+        [TestCase(nameof(MenuItemTestAsset.Mark))]
+        [TestCase("UnityBridge MenuItemTest Mark")]
+        public void Context_SelectedAsset_IsInvoked(string method)
         {
             var asset = ScriptableObject.CreateInstance<MenuItemTestAsset>();
             var previous = Selection.objects;
@@ -92,7 +93,7 @@ namespace UnityBridge
                 Selection.objects = new Object[] { asset };
 
                 Tools.MenuItem.HandleCommand(
-                    new JObject { ["action"] = "context", ["method"] = nameof(MenuItemTestAsset.Mark) });
+                    new JObject { ["action"] = "context", ["method"] = method });
 
                 Assert.That(asset.Marked, Is.True);
             }
@@ -107,6 +108,10 @@ namespace UnityBridge
     public class MenuItemTestAsset : ScriptableObject
     {
         public bool Marked { get; private set; }
+
+        // Declared first, so that it is found first
+        [ContextMenu("UnityBridge MenuItemTest Mark", true)]
+        private bool CanMark() => true;
 
         [ContextMenu("UnityBridge MenuItemTest Mark")]
         public void Mark() => Marked = true;

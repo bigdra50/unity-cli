@@ -126,7 +126,8 @@ namespace UnityBridge.Tools
                             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                         {
                             var attr = method.GetCustomAttribute<ContextMenu>();
-                            if (attr == null) continue;
+                            // A validation method shares the menu path of the method it enables
+                            if (attr == null || attr.validate) continue;
 
                             if (attr.menuItem == methodName ||
                                 method.Name == methodName)
@@ -188,7 +189,7 @@ namespace UnityBridge.Tools
             {
                 var targetType = target.GetType();
                 var match = candidates.FirstOrDefault(c =>
-                    c.Type.IsAssignableFrom(targetType) || targetType.IsAssignableFrom(c.Type));
+                    c.Type.IsInstanceOfType(target));
 
                 if (match.Method == null)
                 {
