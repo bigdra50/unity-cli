@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using UnityBridge.Helpers;
 using UnityEditor;
 using UnityEngine;
@@ -215,7 +216,7 @@ namespace UnityBridge
                     BridgeLog.Verbose($"Killing existing process on port {port} (PID: {pid})");
                     KillProcess(pid);
                     // Wait a bit for the port to be released
-                    System.Threading.Thread.Sleep(500);
+                    Thread.Sleep(500);
                 }
             }
             catch (Exception ex)
@@ -417,7 +418,8 @@ namespace UnityBridge
                     return;
                 }
 
-                _serverProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+                var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+                _serverProcess = process;
 
                 _serverProcess.OutputDataReceived += (_, e) =>
                 {
@@ -441,11 +443,9 @@ namespace UnityBridge
                     ErrorReceived?.Invoke(this, e.Data);
                 };
 
-                _serverProcess.Exited += (_, _) =>
-                {
-                    BridgeLog.Info("Relay Server stopped");
-                    ServerStopped?.Invoke(this, EventArgs.Empty);
-                };
+                // Exited fires on a thread pool thread, but listeners use the main-thread-only Unity API
+                var mainThread = SynchronizationContext.Current;
+                process.Exited += (_, _) => mainThread.Post(_ => OnProcessExited(process), null);
 
                 _serverProcess.Start();
                 _serverProcess.BeginOutputReadLine();
@@ -464,6 +464,15 @@ namespace UnityBridge
                 BridgeLog.Error($"Failed to start Relay Server: {ex.Message}");
                 _serverProcess = null;
             }
+        }
+
+        private void OnProcessExited(Process process)
+        {
+            // Stop() has already reported this process
+            if (!ReferenceEquals(process, _serverProcess)) return;
+
+            BridgeLog.Info("Relay Server stopped");
+            ServerStopped?.Invoke(this, EventArgs.Empty);
         }
 
         private ProcessStartInfo BuildStartInfo(int port)
@@ -556,6 +565,8 @@ namespace UnityBridge
                 return;
             }
 
+            var port = CurrentPort;
+
             try
             {
                 BridgeLog.Verbose("Stopping Relay Server...");
@@ -573,6 +584,9 @@ namespace UnityBridge
                     BridgeLog.Verbose($"Killing server by saved PID: {savedPid}");
                     KillProcess(savedPid);
                 }
+
+                // The launched process is usually uv, and killing it leaves its child, the relay, listening
+                KillProcessOnPort(port);
             }
             catch (Exception ex)
             {

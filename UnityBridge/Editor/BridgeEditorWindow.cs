@@ -9,10 +9,7 @@ namespace UnityBridge
     /// </summary>
     public class BridgeEditorWindow : EditorWindow
     {
-        private const string EditorPrefsKeyHost = "UnityBridge.Connection.Host";
-        private const string EditorPrefsKeyPort = "UnityBridge.Connection.Port";
-
-        private string _host = "127.0.0.1";
+        private string _host = Helpers.ConnectionSettings.DefaultHost;
         private int _port = ProtocolConstants.DefaultPort;
         private Vector2 _scrollPosition;
         private string _statusMessage = "";
@@ -38,11 +35,8 @@ namespace UnityBridge
 
         private void OnEnable()
         {
-            _host = EditorPrefs.GetString(EditorPrefsKeyHost, "127.0.0.1");
-            _port = Mathf.Clamp(
-                EditorPrefs.GetInt(EditorPrefsKeyPort, ProtocolConstants.DefaultPort),
-                1,
-                65535);
+            _host = Helpers.ConnectionSettings.Host;
+            _port = Helpers.ConnectionSettings.Port;
 
             RelayServerLauncher.Instance.ServerStarted += OnServerStateChanged;
             RelayServerLauncher.Instance.ServerStopped += OnServerStateChanged;
@@ -211,7 +205,7 @@ namespace UnityBridge
                 if (newHost != _host)
                 {
                     _host = newHost.Trim();
-                    EditorPrefs.SetString(EditorPrefsKeyHost, _host);
+                    Helpers.ConnectionSettings.Host = _host;
                 }
             }
 
@@ -222,7 +216,7 @@ namespace UnityBridge
                 if (newPort != _port)
                 {
                     _port = newPort;
-                    EditorPrefs.SetInt(EditorPrefsKeyPort, _port);
+                    Helpers.ConnectionSettings.Port = _port;
                 }
             }
 

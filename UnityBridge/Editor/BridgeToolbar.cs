@@ -142,7 +142,7 @@ namespace UnityBridge
                 }
                 else
                 {
-                    await manager.ConnectAsync(manager.Host, manager.Port);
+                    await manager.ConnectAsync(ConnectionSettings.Host, ConnectionSettings.Port);
                 }
             }
             catch (ObjectDisposedException)
