@@ -158,7 +158,7 @@ u editor list
 u editor install 2022.3.10f1
 
 # モジュール付きでインストール
-u editor install 2022.3.10f1 --modules android ios webgl
+u editor install 2022.3.10f1 --modules android --modules ios --modules webgl
 
 # 非リリース版をchangeset指定でインストール
 u editor install 6000.1.0a1 --changeset abc123
@@ -187,7 +187,7 @@ u project quality ./MyUnityProject
 u project assemblies ./MyUnityProject
 
 # JSON出力
-u --json project info ./MyUnityProject
+u project info ./MyUnityProject --json
 ```
 
 ### 基本操作（Relay Server経由）
@@ -258,7 +258,7 @@ u tests run play
 # フィルタリング
 u tests run edit --test-names "MyTests.SampleTest"
 u tests run edit --group-pattern ".*Integration.*"
-u tests run edit --categories "Unit" "Integration"
+u tests run edit --categories "Unit" --categories "Integration"
 u tests run edit --assemblies "MyGame.Tests"
 
 # 結果を待たず即時リターン
@@ -294,8 +294,7 @@ u scene save --path "Assets/Scenes/NewScene.unity"
 
 ```bash
 # 検索
-u gameobject find "Main Camera"
-u gameobject find "Player" --iterate-all
+u gameobject find --name "Main Camera"
 
 # 作成
 u gameobject create --name "MyCube" --primitive Cube --position 0 1 0
@@ -440,8 +439,7 @@ u config init --force                  # 既存を上書き
 | `--relay-host` | Relay Serverホスト | 127.0.0.1 |
 | `--relay-port` | Relay Serverポート | 6500 |
 | `--instance`, `-i` | 対象Unityインスタンス | デフォルト |
-| `--timeout`, `-t` | タイムアウト（秒） | 10.0 |
-| `--json`, `-j` | JSON形式で出力 | false |
+| `--timeout`, `-t` | タイムアウト（秒） | 15.0 |
 | `--quiet`, `-q` | 成功メッセージを抑制 | false |
 | `--verbose` | リクエスト/レスポンスをstderrに出力 | false |
 

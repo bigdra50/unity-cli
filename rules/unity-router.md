@@ -17,7 +17,7 @@ unity-skill-eval-hook が発動した場合:
 同時に複数のシグナルがある場合:
 
 1. エラー調査 (/unity-debug) - 最優先
-2. 検証 (/unity-preflight) - テスト・コンパイル
+2. 検証 (/unity-verify) - テスト・コンパイル
 3. その他のワークフロースキル
 
 ### エージェント使用条件

@@ -158,7 +158,7 @@ u editor list
 u editor install 2022.3.10f1
 
 # Install with modules
-u editor install 2022.3.10f1 --modules android ios webgl
+u editor install 2022.3.10f1 --modules android --modules ios --modules webgl
 
 # Install non-release version with changeset
 u editor install 6000.1.0a1 --changeset abc123
@@ -187,7 +187,7 @@ u project quality ./MyUnityProject
 u project assemblies ./MyUnityProject
 
 # JSON output
-u --json project info ./MyUnityProject
+u project info ./MyUnityProject --json
 ```
 
 ### Basic Operations (via Relay Server)
@@ -258,7 +258,7 @@ u tests run play
 # Filtering
 u tests run edit --test-names "MyTests.SampleTest"
 u tests run edit --group-pattern ".*Integration.*"
-u tests run edit --categories "Unit" "Integration"
+u tests run edit --categories "Unit" --categories "Integration"
 u tests run edit --assemblies "MyGame.Tests"
 
 # Fire and forget
@@ -294,8 +294,7 @@ u scene save --path "Assets/Scenes/NewScene.unity"
 
 ```bash
 # Find
-u gameobject find "Main Camera"
-u gameobject find "Player" --iterate-all
+u gameobject find --name "Main Camera"
 
 # Create
 u gameobject create --name "MyCube" --primitive Cube --position 0 1 0
@@ -440,8 +439,7 @@ u config init --force                  # Overwrite existing
 | `--relay-host` | Relay Server host | 127.0.0.1 |
 | `--relay-port` | Relay Server port | 6500 |
 | `--instance`, `-i` | Target Unity instance | default |
-| `--timeout`, `-t` | Timeout (seconds) | 10.0 |
-| `--json`, `-j` | Output JSON format | false |
+| `--timeout`, `-t` | Timeout (seconds) | 15.0 |
 | `--quiet`, `-q` | Suppress success messages | false |
 | `--verbose` | Show request/response on stderr | false |
 
