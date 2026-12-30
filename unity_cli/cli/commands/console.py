@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 import typer
+from rich.markup import escape
 
 from unity_cli.cli.context import CLIContext
 from unity_cli.cli.helpers import _handle_error, _should_json
@@ -151,10 +152,10 @@ def _warn_deprecated_console_opts(verbose_legacy: bool, count: int | None, filte
 
 def _print_console_entries(entries: list[dict[str, Any]], include_stacktrace: bool) -> None:
     for entry in entries:
-        print_line(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
+        print_line(escape(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}"))
         if include_stacktrace and entry.get("stackTrace"):
             for st_line in entry["stackTrace"].split("\n"):
-                print_line(f"  {st_line}")
+                print_line(escape(f"  {st_line}"))
 
 
 @console_app.command("clear")
