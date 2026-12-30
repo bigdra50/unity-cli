@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import Annotated
 
 import typer
@@ -10,7 +9,7 @@ from rich.markup import escape
 
 from unity_cli.cli.context import CLIContext
 from unity_cli.cli.exit_codes import ExitCode
-from unity_cli.cli.helpers import _handle_error, _should_json
+from unity_cli.cli.helpers import _handle_error, _should_json, absolute_output_path
 from unity_cli.cli.output import OutputMode, get_output_mode, print_error, print_json, print_line, print_success
 from unity_cli.exceptions import UnityCLIError
 
@@ -113,7 +112,7 @@ def _capture(
     try:
         result = context.client.screenshot.capture(
             source=source,  # type: ignore[arg-type]
-            path=os.path.abspath(path) if path else None,  # Unity has a different working directory
+            path=absolute_output_path(path),
             super_size=super_size,
             width=width,
             height=height,
@@ -171,7 +170,7 @@ def _burst(
             width=width or 1920,
             height=height or 1080,
             camera=camera_name,
-            output_dir=os.path.abspath(output_dir) if output_dir else None,
+            output_dir=absolute_output_path(output_dir),
         )
 
         if _should_json(context, json_flag):

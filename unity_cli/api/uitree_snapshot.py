@@ -111,13 +111,14 @@ def _collect_elements(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _compare_elements(baseline: list[dict[str, Any]], current: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compare two flattened element lists by position in the tree."""
-    baseline_by_path = {e["path"]: e for e in baseline}
-    current_by_path = {e["path"]: e for e in current}
+    """Compare two flattened element lists by ref, or by position if refs were reassigned."""
+    key = "ref" if _refs_are_stable(baseline, current) else "path"
+    baseline_by_key = {e[key]: e for e in baseline}
+    current_by_key = {e[key]: e for e in current}
 
-    added = [e for path, e in current_by_path.items() if path not in baseline_by_path]
-    removed = [e for path, e in baseline_by_path.items() if path not in current_by_path]
-    changed = _find_class_changes(baseline_by_path, current_by_path)
+    added = [e for k, e in current_by_key.items() if k not in baseline_by_key]
+    removed = [e for k, e in baseline_by_key.items() if k not in current_by_key]
+    changed = _find_class_changes(baseline_by_key, current_by_key)
 
     return {
         "baseline_count": len(baseline),
@@ -128,19 +129,28 @@ def _compare_elements(baseline: list[dict[str, Any]], current: list[dict[str, An
     }
 
 
+def _refs_are_stable(baseline: list[dict[str, Any]], current: list[dict[str, Any]]) -> bool:
+    """Whether both dumps come from one session: a reload gives new refs, an Editor restart reuses old ones."""
+    if not all(e["ref"] for e in (*baseline, *current)):
+        return False
+    identities = {e["ref"]: (e["type"], e["name"]) for e in baseline}
+    shared = [e for e in current if e["ref"] in identities]
+    return bool(shared) and all(identities[e["ref"]] == (e["type"], e["name"]) for e in shared)
+
+
 def _find_class_changes(
-    baseline_by_path: dict[str, dict[str, Any]],
-    current_by_path: dict[str, dict[str, Any]],
+    baseline_by_key: dict[str, dict[str, Any]],
+    current_by_key: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Find elements with changed USS classes."""
     changed: list[dict[str, Any]] = []
-    for path, c in current_by_path.items():
-        b = baseline_by_path.get(path)
+    for key, c in current_by_key.items():
+        b = baseline_by_key.get(key)
         if b is not None and b["classes"] != c["classes"]:
             changed.append(
                 {
                     "ref": c["ref"],
-                    "path": path,
+                    "path": c["path"],
                     "name": c["name"],
                     "baseline_classes": b["classes"],
                     "current_classes": c["classes"],

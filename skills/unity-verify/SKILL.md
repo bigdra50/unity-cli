@@ -25,7 +25,7 @@ metadata:
 u -i <instance> console clear
 → u -i <instance> refresh
 → isCompiling ポーリング (2s 間隔, 最大 30s)
-→ u -i <instance> console get -l E,W | head -50
+→ u -i <instance> console get -l W | head -50
 ```
 
 ### 結果判定
@@ -38,7 +38,7 @@ u -i <instance> console clear
 | `[ERROR]` 行のみ無し ＋ `[WARN]` 行あり | **クリーン (Warning 許容)** | Warning を 1〜3 行に要約してユーザー報告、続行 |
 | `[ERROR]` 行あり | **エラー** | 下記「修正ループ」へ |
 
-`-l E,W` は Error + Warning 両方を取得する。Warning だけなら続行可、Error が 1 件でもあれば停止して修正ループに入る。
+`-l W` は Error + Warning 両方を取得する。Warning だけなら続行可、Error が 1 件でもあれば停止して修正ループに入る。
 
 ### 修正ループ (Error 検出時)
 

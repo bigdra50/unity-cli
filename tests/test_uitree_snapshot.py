@@ -159,6 +159,18 @@ class TestDiffAfterReload:
         result = store.diff("s", self._tree(100, "on"))
         assert (result["added"], result["removed"], result["changed"]) == ([], [], [])
 
+    def test_unnamed_sibling_inserted_in_the_same_session(self, store: SnapshotStore) -> None:
+        def item(ref: str, cls: str) -> dict[str, Any]:
+            return {"ref": ref, "type": "Item", "name": None, "classes": [cls], "children": []}
+
+        def tree(*items: dict[str, Any]) -> dict[str, Any]:
+            return {"tree": {"ref": "ref_1_1", "type": "List", "classes": [], "children": list(items)}}
+
+        store.save("s", tree(item("ref_1_2", "one"), item("ref_1_3", "two")))
+        result = store.diff("s", tree(item("ref_1_9", "new"), item("ref_1_2", "one"), item("ref_1_3", "two")))
+        assert [e["ref"] for e in result["added"]] == ["ref_1_9"]
+        assert (result["removed"], result["changed"]) == ([], [])
+
     def test_class_change_is_reported_as_changed(self, store: SnapshotStore) -> None:
         store.save("s", self._tree(1, "on"))
         result = store.diff("s", self._tree(100, "off"))

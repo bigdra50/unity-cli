@@ -176,9 +176,13 @@ class BuildSettings:
         scenes: list[BuildScene] = []
 
         # Parse scenes using regex (simple YAML parsing)
-        scene_blocks = re.findall(r"-\s+enabled:\s*(\d+)\s+path:[ \t]*(\S.*?)[ \t]*$", content, re.MULTILINE)
+        scene_blocks = re.findall(
+            r"-\s+enabled:\s*(\d+)\s+path:[ \t]*(\S.*?)\s*^\s+guid:", content, re.MULTILINE | re.DOTALL
+        )
         for enabled_str, path in scene_blocks:
-            scenes.append(BuildScene(path=_unquote_yaml(path), enabled=enabled_str == "1"))
+            # A long path continues on the next line, folded at a space
+            joined = re.sub(r"\s*\n\s*", " ", path)
+            scenes.append(BuildScene(path=_unquote_yaml(joined), enabled=enabled_str == "1"))
 
         return cls(scenes=scenes)
 

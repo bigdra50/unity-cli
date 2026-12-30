@@ -433,11 +433,11 @@ def _format_query_match(elem: dict[str, Any]) -> list[str]:
 
     path = elem.get("path", "")
     if path:
-        lines.append(f"    [dim]path: {path}[/dim]")
+        lines.append(f"    path: {path}")
 
     layout = elem.get("layout")
     if isinstance(layout, dict) and layout:
-        lines.append(f"    [dim]layout: {_format_rect_value(layout)}[/dim]")
+        lines.append(f"    layout: {_format_rect_value(layout)}")
 
     lines.append("")
     return lines

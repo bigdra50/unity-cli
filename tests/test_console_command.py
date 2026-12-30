@@ -8,6 +8,7 @@ import pytest
 import typer
 
 from unity_cli.cli.commands.console import _parse_level, _print_console_entries
+from unity_cli.cli.exit_codes import ExitCode
 from unity_cli.cli.output import OutputMode, configure_output
 
 MESSAGE = r"[info] items[i] = [/Assets/foo] [bold]x[/bold] \[red] \[0-9]+ :warning: C:\dir" + "\\"
@@ -55,5 +56,6 @@ def test_level_selects_the_given_types(level: str, expected: list[str]) -> None:
 
 @pytest.mark.parametrize("level", ["Q", "E,Q", "+", "EW", ","])
 def test_unknown_level_is_rejected(level: str) -> None:
-    with pytest.raises(typer.BadParameter):
+    with pytest.raises(typer.Exit) as error:
         _parse_level(level)
+    assert error.value.exit_code == ExitCode.USAGE_ERROR

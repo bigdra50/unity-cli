@@ -66,6 +66,23 @@ def test_output_paths_are_relative_to_the_shell(
     assert client.recorder.start.call_args.kwargs["output_dir"] == os.path.join(cwd, "rec")
 
 
+def test_windows_path_is_sent_unchanged(client: MagicMock) -> None:
+    CliRunner().invoke(app, ["screenshot", "-s", "scene", "-p", r"C:\x\y.png"])
+
+    assert client.screenshot.capture.call_args.kwargs["path"] == r"C:\x\y.png"
+
+
+def test_uitree_query_prints_no_markup(client: MagicMock) -> None:
+    layout = {"x": 0, "y": 0, "width": 1, "height": 1}
+    element = {"ref": "ref_1", "type": "Label", "name": "a", "path": "root > a", "layout": layout}
+    client.uitree.query.return_value = {"matches": [element], "count": 1}
+
+    result = CliRunner().invoke(app, ["--pretty", "uitree", "query", "-p", "P"])
+
+    assert "    path: root > a\n" in result.stdout
+    assert "[dim]" not in result.stdout
+
+
 def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
     settings = tmp_path / "ProjectSettings" / "EditorBuildSettings.asset"
     settings.parent.mkdir()
@@ -73,7 +90,8 @@ def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
         "EditorBuildSettings:\n  m_Scenes:\n"
         "  - enabled: 1\n    path: Assets/My Scene.unity\n    guid: 1\n"
         '  - enabled: 0\n    path: "Assets/\\u65E5.unity"\n    guid: 2\n'
-        "  - enabled: 1\n    path: 'Assets/It''s.unity'\n    guid: 3\n",
+        "  - enabled: 1\n    path: 'Assets/It''s.unity'\n    guid: 3\n"
+        "  - enabled: 1\n    path: Assets/A Long Folder/Second\n      Part.unity\n    guid: 4\n",
         encoding="utf-8",
     )
 
@@ -83,4 +101,5 @@ def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
         ("Assets/My Scene.unity", True),
         ("Assets/日.unity", False),
         ("Assets/It's.unity", True),
+        ("Assets/A Long Folder/Second Part.unity", True),
     ]

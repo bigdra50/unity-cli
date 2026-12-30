@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import Annotated, Any
 
 import typer
@@ -10,7 +9,7 @@ from rich.markup import escape
 
 from unity_cli.cli.context import CLIContext
 from unity_cli.cli.exit_codes import ExitCode
-from unity_cli.cli.helpers import _handle_error, _should_json
+from unity_cli.cli.helpers import _handle_error, _should_json, absolute_output_path
 from unity_cli.cli.output import (
     is_no_color,
     print_error,
@@ -93,7 +92,7 @@ def recorder_start(
             width=width or 1920,
             height=height or 1080,
             camera=camera_name,
-            output_dir=os.path.abspath(output_dir) if output_dir else None,  # Unity has a different cwd
+            output_dir=absolute_output_path(output_dir),
         )
 
         if _should_json(context, json_flag):

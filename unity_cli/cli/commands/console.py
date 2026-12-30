@@ -8,8 +8,9 @@ from typing import Annotated, Any
 import typer
 
 from unity_cli.cli.context import CLIContext
+from unity_cli.cli.exit_codes import ExitCode
 from unity_cli.cli.helpers import _handle_error, _should_json
-from unity_cli.cli.output import print_json, print_success, print_verbatim, print_warning
+from unity_cli.cli.output import print_error, print_json, print_success, print_verbatim, print_warning
 from unity_cli.exceptions import UnityCLIError
 
 console_app = typer.Typer(
@@ -67,7 +68,10 @@ def _parse_level(level: str) -> list[str]:
     if ("+" in normalized or "," in normalized) and all(name in type_map for name in names):
         return [type_map[name] for name in dict.fromkeys(names)]
 
-    raise typer.BadParameter(f"Unknown level '{level}'. Use L, W, E, A or X, or specific types such as +E+W or E,W.")
+    print_error(
+        f"Unknown level '{level}'. Use L, W, E, A or X, or specific types such as +E+W or E,W.", "INVALID_LEVEL"
+    )
+    raise typer.Exit(ExitCode.USAGE_ERROR)
 
 
 @console_app.command("get")
