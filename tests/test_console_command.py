@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+import typer
 
-from unity_cli.cli.commands.console import _print_console_entries
+from unity_cli.cli.commands.console import _parse_level, _print_console_entries
 from unity_cli.cli.output import OutputMode, configure_output
 
 MESSAGE = r"[info] items[i] = [/Assets/foo] [bold]x[/bold] \[red] \[0-9]+ :warning: C:\dir" + "\\"
@@ -36,3 +37,23 @@ def test_piped_output_drops_carriage_returns(capsys: pytest.CaptureFixture[str])
         configure_output(OutputMode.PRETTY)
 
     assert capsys.readouterr().out == " log x\n  at A ()\n  at B ()\n"
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [
+        ("E,W", ["error", "warning"]),
+        ("e,x", ["error", "exception"]),
+        ("+E+X", ["error", "exception"]),
+        ("+W", ["warning"]),
+        ("X", ["exception"]),
+    ],
+)
+def test_level_selects_the_given_types(level: str, expected: list[str]) -> None:
+    assert _parse_level(level) == expected
+
+
+@pytest.mark.parametrize("level", ["Q", "E,Q", "+", "EW", ","])
+def test_unknown_level_is_rejected(level: str) -> None:
+    with pytest.raises(typer.BadParameter):
+        _parse_level(level)

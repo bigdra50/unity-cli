@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any
 
 import typer
@@ -29,12 +30,15 @@ def _parse_level(level: str) -> list[str]:
     Assert (A) is treated as same level as error.
 
     Examples:
-        "E"   -> ["error", "exception"] (error and above)
+        "E"   -> ["error", "assert", "exception"] (error and above)
         "W"   -> ["warning", "error", "assert", "exception"] (warning and above)
         "+W"  -> ["warning"] (warning only)
-        "+E+X" -> ["error", "exception"] (specific types only)
+        "+E+X" or "E,X" -> ["error", "exception"] (specific types only)
+
+    Raises:
+        typer.BadParameter: On an unknown level.
     """
-    level = level.upper().strip()
+    normalized = level.upper().strip()
 
     # Hierarchy mapping (level -> types at that level and above)
     hierarchy = {
@@ -54,20 +58,16 @@ def _parse_level(level: str) -> list[str]:
         "X": "exception",
     }
 
-    # Specific types mode: +E+W or +E
-    if level.startswith("+"):
-        types = []
-        for char in level.replace("+", " ").split():
-            if char in type_map:
-                types.append(type_map[char])
-        return types if types else ["log", "warning", "error", "assert", "exception"]
-
     # Hierarchy mode: E -> error and above
-    if level in hierarchy:
-        return hierarchy[level]
+    if normalized in hierarchy:
+        return hierarchy[normalized]
 
-    # Invalid level, return all
-    return ["log", "warning", "error", "assert", "exception"]
+    # Specific types mode: +E+W, +E or E,W
+    names = re.split(r"[+,\s]+", normalized.strip("+, "))
+    if ("+" in normalized or "," in normalized) and all(name in type_map for name in names):
+        return [type_map[name] for name in dict.fromkeys(names)]
+
+    raise typer.BadParameter(f"Unknown level '{level}'. Use L, W, E, A or X, or specific types such as +E+W or E,W.")
 
 
 @console_app.command("get")
