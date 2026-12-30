@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
+from typing import Any
 
 import pytest
 
@@ -152,23 +154,22 @@ class TestRequestCache:
         result = cache.get_cached("req-expired")
         assert result is None
 
-    def test_is_pending(self, cache: RequestCache) -> None:
+    @pytest.mark.asyncio
+    async def test_is_pending(self, cache: RequestCache) -> None:
         """is_pending returns correct status"""
         assert cache.is_pending("req-1") is False
 
-        cache._pending["req-1"] = asyncio.Event()
+        cache._pending["req-1"] = asyncio.Future()
         assert cache.is_pending("req-1") is True
 
     def test_clear(self, cache: RequestCache) -> None:
         """clear removes all cached entries"""
         cache._cache["req-1"] = CacheEntry(response={"success": True})
         cache._cache["req-2"] = CacheEntry(response={"success": True})
-        cache._pending_results["req-3"] = {"success": True}
 
         cache.clear()
 
         assert cache.size == 0
-        assert len(cache._pending_results) == 0
 
     def test_size(self, cache: RequestCache) -> None:
         """size returns number of cached entries"""
@@ -224,3 +225,64 @@ class TestRequestCache:
         assert cache.is_pending("req-fail") is False
         # Should not be cached
         assert cache.get_cached("req-fail") is None
+
+
+class TestInFlightResults:
+    """実行中リクエストの結果の共有と解放"""
+
+    async def _run_concurrently(self, cache: RequestCache, response: dict[str, Any] | Exception) -> list[Any]:
+        release = asyncio.Event()
+
+        async def execute() -> dict[str, Any]:
+            await release.wait()
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+        tasks = [asyncio.create_task(cache.handle_request("req", execute)) for _ in range(4)]
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        release.set()
+        return await asyncio.gather(*tasks, return_exceptions=True)
+
+    @pytest.mark.parametrize(
+        "response",
+        [{"success": True}, {"success": False, "error": {"code": "TIMEOUT"}}, ValueError("boom")],
+    )
+    async def test_all_waiters_get_the_same_outcome(self, response: dict[str, Any] | Exception) -> None:
+        cache = RequestCache()
+
+        assert await self._run_concurrently(cache, response) == [response] * 4
+
+    async def test_error_responses_are_not_retained(self) -> None:
+        cache = RequestCache()
+        response = {"success": False}
+
+        async def execute() -> dict[str, Any]:
+            return response
+
+        baseline = sys.getrefcount(response)
+        for i in range(10):
+            await cache.handle_request(f"req-{i}", execute)
+
+        assert sys.getrefcount(response) == baseline
+
+    @pytest.mark.asyncio
+    async def test_cancelled_request_reports_an_error_to_waiters(self) -> None:
+        cache = RequestCache()
+        started = asyncio.Event()
+
+        async def hang() -> dict[str, Any]:
+            started.set()
+            await asyncio.Event().wait()
+            return {}
+
+        owner = asyncio.create_task(cache.handle_request("req", hang))
+        await started.wait()
+        waiter = asyncio.create_task(cache.handle_request("req", hang))
+        await asyncio.sleep(0)
+        owner.cancel()
+
+        with pytest.raises(RuntimeError, match="cancelled"):
+            await asyncio.wait_for(waiter, 1)
+        assert cache.pending_count == 0

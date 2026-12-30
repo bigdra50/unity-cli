@@ -40,8 +40,7 @@ class RequestCache:
 
     def __init__(self, ttl_seconds: float = 60.0) -> None:
         self._cache: dict[str, CacheEntry] = {}
-        self._pending: dict[str, asyncio.Event] = {}
-        self._pending_results: dict[str, dict[str, Any]] = {}
+        self._pending: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._ttl_seconds = ttl_seconds
         self._lock = asyncio.Lock()
         self._cleanup_task: asyncio.Task | None = None
@@ -89,7 +88,6 @@ class RequestCache:
         3. Otherwise -> execute and cache if successful
         """
         # Check cache / in-flight status under a single lock acquisition
-        event: asyncio.Event | None = None
         async with self._lock:
             if request_id in self._cache:
                 entry = self._cache[request_id]
@@ -98,50 +96,37 @@ class RequestCache:
                     return entry.response
 
             # Check if already in-flight
-            event = self._pending.get(request_id)
-            if event is not None:
-                logger.debug(f"Request {request_id} is in-flight, waiting...")
-            else:
+            in_flight = self._pending.get(request_id)
+            if in_flight is None:
                 # Mark as in-flight while still holding the lock
-                self._pending[request_id] = asyncio.Event()
+                own = asyncio.get_running_loop().create_future()
+                self._pending[request_id] = own
 
-        # If in-flight, wait outside the lock
-        if event is not None:
-            await event.wait()
-            async with self._lock:
-                if request_id in self._pending_results:
-                    return self._pending_results.pop(request_id)
-                # Fallback: check cache
-                if request_id in self._cache:
-                    return self._cache[request_id].response
-            raise RuntimeError(f"Request {request_id} completed but result not found")
+        # If in-flight, wait outside the lock (shield: one waiter leaving must not cancel the others)
+        if in_flight is not None:
+            logger.debug(f"Request {request_id} is in-flight, waiting...")
+            return await asyncio.shield(in_flight)
 
         try:
-            # Execute the request
             response = await execute_fn()
-
+        except BaseException as e:
+            # Waiters must not be cancelled just because the request that ran it was
+            own.set_exception(e if isinstance(e, Exception) else RuntimeError(f"Request {request_id} was cancelled"))
+            own.exception()  # mark as retrieved: there may be no waiter
+            raise
+        else:
             # Only cache successful responses
-            async with self._lock:
-                if response.get("success", False):
-                    self._cache[request_id] = CacheEntry(response=response)
-                    logger.debug(f"Cached successful response for {request_id}")
-                else:
-                    logger.debug(
-                        f"Not caching error response for {request_id}: "
-                        f"{response.get('error', {}).get('code', 'unknown')}"
-                    )
-
-                # Store result for waiting requests
-                self._pending_results[request_id] = response
-
+            if response.get("success", False):
+                self._cache[request_id] = CacheEntry(response=response)
+                logger.debug(f"Cached successful response for {request_id}")
+            else:
+                logger.debug(
+                    f"Not caching error response for {request_id}: {response.get('error', {}).get('code', 'unknown')}"
+                )
+            own.set_result(response)
             return response
-
         finally:
-            # Signal waiting requests and clean up
-            async with self._lock:
-                if request_id in self._pending:
-                    self._pending[request_id].set()
-                    del self._pending[request_id]
+            del self._pending[request_id]
 
     def get_cached(self, request_id: str) -> dict[str, Any] | None:
         """Get a cached response if it exists and is not expired"""
@@ -157,7 +142,6 @@ class RequestCache:
     def clear(self) -> None:
         """Clear all cached entries"""
         self._cache.clear()
-        self._pending_results.clear()
         logger.debug("Cache cleared")
 
     @property
