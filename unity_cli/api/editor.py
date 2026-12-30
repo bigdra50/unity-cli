@@ -30,6 +30,14 @@ class EditorAPI:
         """
         return self._conn.send_request("playmode", {"action": "pause"})
 
+    def toggle_pause(self) -> dict[str, Any]:
+        """Pause, or resume if already paused.
+
+        Returns:
+            Dictionary with operation result
+        """
+        return self.unpause() if self.get_state().get("isPaused") else self.pause()
+
     def unpause(self) -> dict[str, Any]:
         """Unpause game.
 
