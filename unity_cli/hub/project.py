@@ -305,7 +305,7 @@ class TagLayerSettings:
 
     @staticmethod
     def _parse_sorting_layers(content: str) -> list[str]:
-        match = re.search(r"m_SortingLayers:\s*\n((?:\s+-.*\n)*)", content)
+        match = re.search(r"m_SortingLayers:\s*\n((?:[ \t]+(?:- |  ).*\n)*)", content)
         if not match:
             return []
         return [name.strip() for name in re.findall(r"name:\s*(.+)", match.group(1))]
