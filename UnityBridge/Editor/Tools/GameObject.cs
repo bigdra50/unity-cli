@@ -4,7 +4,6 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityBridge.Helpers;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -133,7 +132,7 @@ namespace UnityBridge.Tools
             ApplyTransform(newGo.transform, parameters);
 
             EditorUtility.SetDirty(newGo);
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            SceneDirtyMarker.MarkActiveScene();
             Selection.activeGameObject = newGo;
 
             return new JObject
@@ -167,7 +166,7 @@ namespace UnityBridge.Tools
             }
 
             EditorUtility.SetDirty(targetGo);
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            SceneDirtyMarker.MarkActiveScene();
 
             return new JObject
             {
@@ -190,7 +189,7 @@ namespace UnityBridge.Tools
             var goId = targetGo.GetInstanceID();
 
             Undo.DestroyObjectImmediate(targetGo);
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            SceneDirtyMarker.MarkActiveScene();
 
             return new JObject
             {
@@ -226,7 +225,7 @@ namespace UnityBridge.Tools
             Undo.RecordObject(targetGo, "Set Active");
             targetGo.SetActive(active);
             EditorUtility.SetDirty(targetGo);
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            SceneDirtyMarker.MarkActiveScene();
 
             return new JObject
             {
