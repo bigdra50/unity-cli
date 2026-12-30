@@ -91,6 +91,7 @@ def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
         "  - enabled: 1\n    path: Assets/My Scene.unity\n    guid: 1\n"
         '  - enabled: 0\n    path: "Assets/\\u65E5.unity"\n    guid: 2\n'
         "  - enabled: 1\n    path: 'Assets/It''s.unity'\n    guid: 3\n"
+        "  - enabled: 1\n    path: Assets/No Guid.unity\n"
         "  - enabled: 1\n    path: Assets/A Long Folder/Second\n      Part.unity\n    guid: 4\n",
         encoding="utf-8",
     )
@@ -101,5 +102,6 @@ def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
         ("Assets/My Scene.unity", True),
         ("Assets/日.unity", False),
         ("Assets/It's.unity", True),
+        ("Assets/No Guid.unity", True),
         ("Assets/A Long Folder/Second Part.unity", True),
     ]

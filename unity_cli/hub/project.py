@@ -177,7 +177,9 @@ class BuildSettings:
 
         # Parse scenes using regex (simple YAML parsing)
         scene_blocks = re.findall(
-            r"-\s+enabled:\s*(\d+)\s+path:[ \t]*(\S.*?)\s*^\s+guid:", content, re.MULTILINE | re.DOTALL
+            r"-\s+enabled:\s*(\d+)\s+path:[ \t]*(\S.*?)\s*(?=^\s+guid:|^\s*-\s|^\s*\w+:|\Z)",
+            content,
+            re.MULTILINE | re.DOTALL,
         )
         for enabled_str, path in scene_blocks:
             # A long path continues on the next line, folded at a space
