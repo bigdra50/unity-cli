@@ -68,11 +68,11 @@ openupm add com.bigdra50.unity-bridge
 
 ### 2. 接続
 
-Unity Editorで `Window > Unity Bridge` を開き:
-1. Start Server をクリック（Relay Server起動）
-2. Connect をクリック（Unity → Relay接続）
+操作は不要です。Editorは起動時に自動で接続します。Relay Serverが既に動いていればそれに接続し、ポートが空いていれば起動します。初回はuvがRelayをダウンロードするため、時間がかかることがあります。
 
-ツールバー右側のインジケータで接続状態を確認でき、クリックで接続/切断をトグルできます。
+ツールバー右側のインジケータで接続状態を確認でき、クリックで接続/切断をトグルできます。自分で切断するかサーバーを止めると、もう一度接続するかEditorを再起動するまで切断したままになります。
+
+手動で接続したい場合は、`Window > Unity Bridge` で「Connect automatically」をオフにし、Start Server と Connect を使ってください。バッチモードでは自動接続しません。
 
 ### 3. CLIで操作
 

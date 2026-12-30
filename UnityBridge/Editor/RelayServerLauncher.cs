@@ -400,7 +400,7 @@ namespace UnityBridge
             return null;
         }
 
-        public void Start(int port = ProtocolConstants.DefaultPort)
+        public void Start(int port = ProtocolConstants.DefaultPort, bool killExisting = true)
         {
             if (IsRunning)
             {
@@ -408,8 +408,10 @@ namespace UnityBridge
                 return;
             }
 
-            // Kill any existing process on the port
-            KillProcessOnPort(port);
+            if (killExisting)
+            {
+                KillProcessOnPort(port);
+            }
 
             try
             {

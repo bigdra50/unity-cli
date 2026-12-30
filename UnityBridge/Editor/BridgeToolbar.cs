@@ -138,10 +138,12 @@ namespace UnityBridge
             {
                 if (manager.IsConnected)
                 {
+                    BridgeAutoConnect.Pause();
                     await manager.DisconnectAsync();
                 }
                 else
                 {
+                    BridgeAutoConnect.Resume();
                     await manager.ConnectAsync(ConnectionSettings.Host, ConnectionSettings.Port);
                 }
             }

@@ -68,11 +68,11 @@ openupm add com.bigdra50.unity-bridge
 
 ### 2. Connection
 
-In Unity Editor, open `Window > Unity Bridge`:
-1. Click Start Server (launches Relay Server)
-2. Click Connect (Unity → Relay connection)
+Nothing to do: the Editor connects on startup. It joins a Relay Server that is already running, or starts one if the port is free. The first start can take a while because uv downloads the relay.
 
-The toolbar indicator (right side) shows connection status and allows toggle via click.
+The toolbar indicator (right side) shows connection status and allows toggle via click. After you disconnect or stop the server yourself, the Editor stays disconnected until you connect again or restart it.
+
+To connect by hand, turn off "Connect automatically" in `Window > Unity Bridge`, then use Start Server and Connect. Batch mode never connects automatically.
 
 ### 3. CLI Operations
 
