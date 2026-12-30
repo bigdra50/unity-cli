@@ -24,7 +24,9 @@ TagManager:
 """
 
 
-@pytest.mark.parametrize("names", [["Default"], ["Default", "BG"], ["BG", "Default", "UI Front"]])
+@pytest.mark.parametrize(
+    "names", [["Default"], ["Default", "BG"], ["BG", "Default", "UI Front"], ["Default", "", "BG"]]
+)
 def test_all_sorting_layers_are_returned(tmp_path: Path, names: list[str]) -> None:
     layers = "".join(f"  - name: {n}\n    uniqueID: {i}\n    locked: 0\n" for i, n in enumerate(names))
     settings_dir = tmp_path / "ProjectSettings"

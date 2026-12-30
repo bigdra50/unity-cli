@@ -308,7 +308,7 @@ class TagLayerSettings:
         match = re.search(r"m_SortingLayers:\s*\n((?:[ \t]+(?:- |  ).*\n)*)", content)
         if not match:
             return []
-        return [name.strip() for name in re.findall(r"name:\s*(.+)", match.group(1))]
+        return [name.strip() for name in re.findall(r"name:[ \t]*(.*)", match.group(1))]
 
 
 # =============================================================================
