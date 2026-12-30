@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityBridge;
+using UnityEngine.TestTools;
 
 namespace Game.Tests.Editor
 {
@@ -67,6 +68,40 @@ namespace Game.Tests.Editor
             }
             finally
             {
+                listener.Stop();
+            }
+        }
+
+        /// <summary>
+        /// REGISTER に応答しない相手では、Connecting のまま止まらずに失敗すること。
+        /// </summary>
+        [Test]
+        public async Task ConnectAsync_ServerNeverAnswers_TimesOut()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                var client = new RelayClient("127.0.0.1", port) { RegisterTimeoutMs = 200 };
+
+                Exception thrown = null;
+                try
+                {
+                    await client.ConnectAsync();
+                }
+                catch (Exception ex)
+                {
+                    thrown = ex;
+                }
+
+                Assert.That(thrown, Is.InstanceOf<TimeoutException>());
+                Assert.That(client.Status, Is.EqualTo(ConnectionStatus.Disconnected));
+            }
+            finally
+            {
+                LogAssert.ignoreFailingMessages = false;
                 listener.Stop();
             }
         }

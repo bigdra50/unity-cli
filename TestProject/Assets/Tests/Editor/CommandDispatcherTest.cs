@@ -58,6 +58,21 @@ namespace UnityBridge
         }
 
         /// <summary>
+        /// 属性で登録した同期ハンドラのエラーコードが、INTERNAL_ERROR に置き換わらないこと。
+        /// </summary>
+        [Test]
+        public void ExecuteAsync_SyncHandlerThrowsProtocolException_KeepsErrorCode()
+        {
+            var sut = new CommandDispatcher();
+            sut.Initialize();
+
+            var ex = Assert.ThrowsAsync<ProtocolException>(async () =>
+                await sut.ExecuteAsync("build", new JObject { ["action"] = "no_such_action" }));
+
+            Assert.That(ex.Code, Is.EqualTo(ErrorCode.InvalidParams));
+        }
+
+        /// <summary>
         /// Initialize() を2回呼んでもハンドラが重複登録されないこと。
         /// </summary>
         [Test]

@@ -114,6 +114,11 @@ namespace UnityBridge
             {
                 throw;
             }
+            // Synchronous handlers run through reflection, which wraps what they throw
+            catch (TargetInvocationException ex) when (ex.InnerException is ProtocolException inner)
+            {
+                throw new ProtocolException(inner.Code, inner.Message);
+            }
             catch (Exception ex)
             {
                 // Unwrap TargetInvocationException to get the actual error

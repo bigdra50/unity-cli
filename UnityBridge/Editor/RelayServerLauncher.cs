@@ -86,6 +86,17 @@ namespace UnityBridge
             DetectPaths();
         }
 
+        /// <summary>
+        /// A domain reload drops the quitting handler, so register it again while a
+        /// server this Editor started may still be running.
+        /// </summary>
+        [InitializeOnLoadMethod]
+        private static void RestoreAfterReload()
+        {
+            if (SessionState.GetInt(SessionStateKeyPid, -1) > 0)
+                _ = Instance;
+        }
+
         private void DetectPaths()
         {
             _uvPath = FindExecutable("uv");
