@@ -296,7 +296,8 @@ namespace UnityBridge
         {
             var psi = new ProcessStartInfo
             {
-                FileName = "/usr/sbin/lsof",
+                // macOS has it in /usr/sbin, Debian and Ubuntu in /usr/bin
+                FileName = File.Exists("/usr/sbin/lsof") ? "/usr/sbin/lsof" : FindExecutable("lsof") ?? "lsof",
                 // Without -sTCP:LISTEN, lsof also lists clients of the port, including this Editor
                 Arguments = $"-nP -iTCP:{port} -sTCP:LISTEN -t",
                 UseShellExecute = false,
@@ -575,6 +576,8 @@ namespace UnityBridge
                 if (_serverProcess != null && !_serverProcess.HasExited)
                 {
                     _serverProcess.Kill();
+                    // Otherwise the port lookup below can find the same process while it exits
+                    _serverProcess.WaitForExit(1000);
                 }
                 else
                 {
