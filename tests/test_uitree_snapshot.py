@@ -204,6 +204,17 @@ class TestElementIdentity:
         assert [e["name"] for e in result["added"]] == ["New"]
         assert (result["removed"], result["changed"]) == ([], [])
 
+    def test_refs_restarted_next_to_unnamed_elements(self, store: SnapshotStore) -> None:
+        body = {"name": "", "classes": ("body",)}
+        with_header = _element("ref_1", "", _element("ref_2", "Header"), _element("ref_3", **body))
+        without = _element("ref_1", "", _element("ref_2", **body))
+        store.save("s", {"tree": with_header})
+        removed = store.diff("s", {"tree": without})
+        store.save("s", {"tree": without})
+        added = store.diff("s", {"tree": with_header})
+        assert [e["name"] for e in removed["removed"]] == [e["name"] for e in added["added"]] == ["Header"]
+        assert removed["changed"] == added["changed"] == []
+
     def test_name_containing_a_separator(self, store: SnapshotStore) -> None:
         nested = _element("ref_2", "x", _element("ref_3", "y"))
         store.save("s", {"tree": _element("ref_1", "", nested, _element("ref_4", "x[0]/VisualElement#y"))})

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -99,6 +100,7 @@ def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
         '  - enabled: 1\n    path: "Assets/\\xE9 \\U0001F600\\uD83D\\uDE00.unity"\n    guid: 5\n'
         "  - enabled: 1\n    path:\n      Assets/Next Line.unity\n    guid: 6\n"
         '  - enabled: 1\n    path: "Assets/Long\\\n      Name.unity"\n    guid: 7\n'
+        '  - enabled: 1\n    path: "Assets/Back\\\\\n      slash.unity"\n    guid: 7\n'
         "  - enabled: 1\n    path: \n    guid: 8\n"
         "  - enabled: 1\n    path: Assets/Last.unity\n    guid: 9\n",
         encoding="utf-8",
@@ -115,6 +117,7 @@ def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
         ("Assets/é 😀😀.unity", True),
         ("Assets/Next Line.unity", True),
         ("Assets/LongName.unity", True),
+        ("Assets/Back\\ slash.unity", True),
         ("Assets/Last.unity", True),
     ]
 
@@ -130,8 +133,16 @@ def test_output_path_is_made_absolute(path: str, absolute: bool) -> None:
 
 @pytest.mark.parametrize(
     ("prompt", "routed"),
-    [("Please run:\ntests", True), ("fix\tUI", True), ("contests", False), ("line\nnothing here", False)],
+    [
+        ("Please run:\ntests", True),
+        ("fix\tUI", True),
+        ("contests", False),
+        (r"C:\proj\tests fail", True),
+        (r"a\ntests", False),
+        ("line\nnothing here", False),
+    ],
 )
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_skill_hook_reads_words_after_escapes(tmp_path: Path, prompt: str, routed: bool) -> None:
     (tmp_path / "ProjectSettings").mkdir()
     (tmp_path / "ProjectSettings" / "ProjectVersion.txt").touch()

@@ -13,7 +13,7 @@ KEYWORDS+='|(nullreference|missingreference|missingcomponent)exception|cs[0-9]{4
 KEYWORDS+='|rigidbody|collider|animator|navmesh|shader|coroutine'
 KEYWORDS+='|assetbundle|addressables|playmode|editmode|play mode|edit mode|profiler|hierarchy|inspector|compile|build|(^|[^a-z])tests?([^a-z]|$)|scene|prefab|asset|debug|error|bug|verify|apk|aab'
 KEYWORDS+='|コンパイル|ビルド|テスト|検証|エラー|バグ|例外|デバッグ|調査|シーン|アセット|プレハブ|スクリプト|パフォーマンス|最適化|プロファイラ|ゲームオブジェクト|コンポーネント|インスペクタ|パッケージ|依存関係|(^|[^a-z])ui([^a-z]|$)'
-if ! grep -oE '"prompt" *: *"([^"\\]|\\.)*"' | cut -d: -f2- | sed -E 's/\\[nrt]/ /g' | grep -qiE "$KEYWORDS"; then
+if ! grep -oE '"prompt" *: *"([^"\\]|\\.)*"' | cut -d: -f2- | sed -E 's/\\\\/\//g; s/\\[nrt]/ /g' | grep -qiE "$KEYWORDS"; then
   exit 0
 fi
 

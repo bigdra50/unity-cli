@@ -133,7 +133,7 @@ def _compare_elements(baseline: list[dict[str, Any]], current: list[dict[str, An
 def _refs_are_stable(baseline: list[dict[str, Any]], current: list[dict[str, Any]]) -> bool:
     """Whether both dumps come from one session: a reload gives new refs, an Editor restart reuses old ones.
 
-    After a restart, names move to other refs. A name that only appears or disappears is a rename.
+    After a restart, names move to other refs. Any other change from one name to another is a rename.
     """
     if not all(e["ref"] for e in (*baseline, *current)):
         return False
@@ -147,9 +147,11 @@ def _refs_are_stable(baseline: list[dict[str, Any]], current: list[dict[str, Any
 
 def _names_moved(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> bool:
     renamed = {r for r in before.keys() & after.keys() if before[r]["name"] != after[r]["name"]}
+    if any(not before[r]["name"] or not after[r]["name"] for r in renamed):
+        return True  # an unnamed element took the place of a named one, or the other way round
     old_names = {before[r]["name"] for r in renamed}
     new_names = {after[r]["name"] for r in renamed | (after.keys() - before.keys())}
-    return bool(old_names & new_names - {"", None})
+    return bool(old_names & new_names)
 
 
 def _find_class_changes(

@@ -194,7 +194,7 @@ class BuildSettings:
         )
         for enabled_str, path in scene_blocks:
             # A long path continues on the next line, folded at a space unless the line break is escaped
-            unbroken = re.sub(r"\\\r?\n\s*", "", path) if path.startswith('"') else path
+            unbroken = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n\s*", r"\1", path) if path.startswith('"') else path
             joined = re.sub(r"\s*\n\s*", " ", unbroken)
             scenes.append(BuildScene(path=_unquote_yaml(joined), enabled=enabled_str == "1"))
 
