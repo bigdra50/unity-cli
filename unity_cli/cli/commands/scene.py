@@ -52,6 +52,7 @@ def scene_hierarchy(
     """Dump the active scene's GameObject hierarchy as a tree.
 
     Results are paginated (--page-size + --cursor) so large scenes stay responsive.
+    When more objects remain, pass the returned nextCursor with the same --depth.
     Use --depth to limit how deep to recurse (1 = root objects only).
 
     Examples:
@@ -69,6 +70,11 @@ def scene_hierarchy(
         print_json(result)
     else:
         print_hierarchy_table(result.get("items", []))
+        if result.get("hasMore"):
+            typer.echo(
+                f"More objects available. Next page: --depth {depth} --cursor {result.get('nextCursor')}",
+                err=True,
+            )
 
 
 @scene_app.command("load")

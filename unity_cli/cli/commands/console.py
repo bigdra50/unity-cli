@@ -8,7 +8,7 @@ import typer
 
 from unity_cli.cli.context import CLIContext
 from unity_cli.cli.helpers import _handle_error, _should_json
-from unity_cli.cli.output import print_json, print_line, print_success, print_warning
+from unity_cli.cli.output import print_json, print_success, print_verbatim, print_warning
 from unity_cli.exceptions import UnityCLIError
 
 console_app = typer.Typer(
@@ -151,10 +151,10 @@ def _warn_deprecated_console_opts(verbose_legacy: bool, count: int | None, filte
 
 def _print_console_entries(entries: list[dict[str, Any]], include_stacktrace: bool) -> None:
     for entry in entries:
-        print_line(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
+        print_verbatim(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
         if include_stacktrace and entry.get("stackTrace"):
             for st_line in entry["stackTrace"].split("\n"):
-                print_line(f"  {st_line}")
+                print_verbatim(f"  {st_line}")
 
 
 @console_app.command("clear")

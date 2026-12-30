@@ -92,6 +92,49 @@ namespace UnityBridge.Tools
             Assert.That(totalCollected, Is.EqualTo(roots.Count));
         }
 
+        [Test]
+        public void HandleCommand_Hierarchy_PaginationReturnsAllChildrenOfOneRoot()
+        {
+            CreateHierarchy(rootCount: 1, childrenPerRoot: 100);
+            var found = 0;
+            var cursor = 0;
+
+            for (var page = 0; cursor != -1 && page < 1000; page++)
+            {
+                var result = Scene.HandleCommand(new JObject
+                {
+                    ["action"] = "hierarchy",
+                    ["depth"] = 1,
+                    ["page_size"] = 50,
+                    ["cursor"] = cursor
+                });
+
+                foreach (var item in (JArray)result["items"])
+                {
+                    if (item["name"].Value<string>().StartsWith("TestChild_0_"))
+                        found++;
+                }
+
+                cursor = result["nextCursor"].Value<int>();
+                Assert.That(result["hasMore"].Value<bool>(), Is.EqualTo(cursor != -1));
+            }
+
+            Assert.That(found, Is.EqualTo(100));
+        }
+
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void HandleCommand_Hierarchy_NonPositivePageSize_ThrowsInvalidParams(int pageSize)
+        {
+            var ex = Assert.Throws<ProtocolException>(() => Scene.HandleCommand(new JObject
+            {
+                ["action"] = "hierarchy",
+                ["page_size"] = pageSize
+            }));
+
+            Assert.That(ex.Code, Is.EqualTo(ErrorCode.InvalidParams));
+        }
+
         [TestCase(1)]
         [TestCase(2)]
         [TestCase(3)]

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
+from typer.testing import CliRunner
 
 from unity_cli.api.scene import SceneAPI
+from unity_cli.cli.app import app
 
 
 @pytest.fixture
@@ -181,3 +183,22 @@ class TestSave:
 
         params = mock_conn.send_request.call_args[0][1]
         assert "path" not in params
+
+
+class TestHierarchyCommand:
+    """`u scene hierarchy` の続きページの案内"""
+
+    @pytest.mark.parametrize(("has_more", "next_cursor"), [(True, 50), (False, -1)])
+    def test_hints_next_page_on_stderr(self, has_more: bool, next_cursor: int) -> None:
+        response = {
+            "items": [{"name": "Root", "depth": 0, "childCount": 0}],
+            "hasMore": has_more,
+            "nextCursor": next_cursor,
+        }
+        with patch.object(SceneAPI, "get_hierarchy", return_value=response):
+            result = CliRunner().invoke(app, ["scene", "hierarchy", "-d", "2"])
+
+        assert result.exit_code == 0
+        assert ("--depth 2 --cursor 50" in result.stderr) is has_more
+        assert ("--cursor" in result.stderr) is has_more
+        assert "--cursor" not in result.stdout

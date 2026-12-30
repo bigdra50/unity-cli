@@ -8,6 +8,8 @@ Supports TOML file loading and validation.
 
 from __future__ import annotations
 
+import json
+import sys
 import tomllib
 from pathlib import Path
 from typing import Annotated, Self
@@ -84,8 +86,8 @@ class UnityCLIConfig(BaseModel):
                 with open(toml_path, "rb") as f:
                     data = tomllib.load(f)
                 return cls.model_validate(data)
-            except (tomllib.TOMLDecodeError, OSError):
-                pass
+            except (tomllib.TOMLDecodeError, OSError) as e:
+                print(f"[WARN] Ignoring {toml_path}, using defaults: {e}", file=sys.stderr)
 
         return cls()
 
@@ -119,7 +121,12 @@ class UnityCLIConfig(BaseModel):
         Returns:
             TOML formatted configuration string.
         """
-        instance_str = f'"{self.instance}"' if self.instance else "# not set"
+        # JSON string escapes are valid in TOML basic strings (Windows paths, quotes)
+        instance_line = (
+            f"instance = {json.dumps(self.instance, ensure_ascii=False)}"
+            if self.instance
+            else '# instance = "/path/to/UnityProject"'
+        )
 
         return f'''# Unity CLI Configuration
 
@@ -127,7 +134,7 @@ relay_host = "{self.relay_host}"
 relay_port = {self.relay_port}
 timeout = {self.timeout}
 timeout_ms = {self.timeout_ms}
-instance = {instance_str}
+{instance_line}
 
 # Retry settings (exponential backoff)
 retry_initial_ms = {self.retry_initial_ms}

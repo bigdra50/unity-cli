@@ -153,6 +153,14 @@ def print_line(text: str) -> None:
         console.print(text)
 
 
+def print_verbatim(text: str) -> None:
+    """Print text from outside the CLI (e.g. log messages) without interpreting Rich markup or emoji codes."""
+    if console.no_color:
+        print(Text(text).plain)  # Text drops control characters such as the CR of CRLF
+    else:
+        console.print(text, markup=False, emoji=False, soft_wrap=True)
+
+
 def print_plain_item(value: str) -> None:
     """Print a single sanitized value per line for pipe-friendly list output."""
     print(sanitize_tsv(str(value)))

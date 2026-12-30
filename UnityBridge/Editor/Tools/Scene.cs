@@ -1,5 +1,5 @@
-using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
+using UnityBridge.Helpers;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -54,56 +54,36 @@ namespace UnityBridge.Tools
             var pageSize = parameters["page_size"]?.Value<int>() ?? DefaultPageSize;
             var cursor = parameters["cursor"]?.Value<int>() ?? 0;
 
-            var scene = SceneManager.GetActiveScene();
-            var rootObjects = scene.GetRootGameObjects();
-            var totalRootCount = rootObjects.Length;
-
-            var items = new List<JObject>();
-            var currentIndex = 0;
-            var collected = 0;
-
-            foreach (var root in rootObjects)
+            if (pageSize < 1)
             {
-                if (currentIndex < cursor)
-                {
-                    currentIndex++;
-                    continue;
-                }
-
-                if (collected >= pageSize)
-                {
-                    break;
-                }
-
-                CollectHierarchy(root, items, depth, 0, ref collected, pageSize);
-                currentIndex++;
+                throw new ProtocolException(
+                    ErrorCode.InvalidParams,
+                    $"page_size must be 1 or greater: {pageSize}");
             }
 
-            var hasMore = currentIndex < totalRootCount;
+            var rootObjects = SceneManager.GetActiveScene().GetRootGameObjects();
+            var items = new JArray();
+            var nextCursor = HierarchyPager.Collect(
+                rootObjects,
+                obj => obj.transform.childCount,
+                (obj, i) => obj.transform.GetChild(i).gameObject,
+                depth,
+                cursor,
+                pageSize,
+                (obj, itemDepth) => items.Add(ToHierarchyItem(obj, itemDepth)));
 
             return new JObject
             {
-                ["items"] = JArray.FromObject(items),
-                ["hasMore"] = hasMore,
-                ["nextCursor"] = hasMore ? currentIndex : -1,
-                ["totalRootCount"] = totalRootCount
+                ["items"] = items,
+                ["hasMore"] = nextCursor != HierarchyPager.End,
+                ["nextCursor"] = nextCursor,
+                ["totalRootCount"] = rootObjects.Length
             };
         }
 
-        private static void CollectHierarchy(
-            GameObject obj,
-            List<JObject> items,
-            int maxDepth,
-            int currentDepth,
-            ref int collected,
-            int pageSize)
+        private static JObject ToHierarchyItem(GameObject obj, int depth)
         {
-            if (collected >= pageSize)
-            {
-                return;
-            }
-
-            items.Add(new JObject
+            return new JObject
             {
                 ["name"] = obj.name,
                 ["instanceID"] = obj.GetInstanceID(),
@@ -111,27 +91,8 @@ namespace UnityBridge.Tools
                 ["activeSelf"] = obj.activeSelf,
                 ["tag"] = obj.tag,
                 ["layer"] = obj.layer,
-                ["depth"] = currentDepth
-            });
-
-            collected++;
-
-            if (currentDepth >= maxDepth)
-            {
-                return;
-            }
-
-            var transform = obj.transform;
-            for (var i = 0; i < transform.childCount && collected < pageSize; i++)
-            {
-                CollectHierarchy(
-                    transform.GetChild(i).gameObject,
-                    items,
-                    maxDepth,
-                    currentDepth + 1,
-                    ref collected,
-                    pageSize);
-            }
+                ["depth"] = depth
+            };
         }
 
         private static JObject LoadScene(JObject parameters)
