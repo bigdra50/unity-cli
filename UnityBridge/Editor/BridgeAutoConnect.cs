@@ -127,6 +127,9 @@ namespace UnityBridge
 
                     case Step.StartServer:
                         ServerStarts++;
+                        // Whatever refused us is gone, so do not wait out the backoff for our own relay
+                        _retryInterval = RetryIntervalSeconds;
+                        _nextAttemptAt = EditorApplication.timeSinceStartup + _retryInterval;
                         // Never kill what holds the port: it may be a relay other Editors use
                         launcher.Start(port, killExisting: false);
                         break;
