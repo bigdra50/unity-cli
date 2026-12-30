@@ -144,6 +144,7 @@ namespace UnityBridge.Tools
         private class RecordingSession
         {
             private const int RingSize = 3;
+            private const int NoFrame = -1;
 
             private readonly Camera _camera;
             private readonly int _targetFps;
@@ -161,6 +162,9 @@ namespace UnityBridge.Tools
             private int[] _slotBusy;
             // Pre-allocated readback buffers
             private NativeArray<byte>[] _readbackBuffers;
+            private AsyncGPUReadbackRequest[] _readbackRequests;
+            // Frame whose readback result has not been handled yet, or NoFrame
+            private int[] _awaitedFrames;
 
             // Play Mode FPS control: saved values to restore on Stop
             private int _savedTargetFrameRate;
@@ -205,12 +209,15 @@ namespace UnityBridge.Tools
                 _rtRing = new RenderTexture[RingSize];
                 _slotBusy = new int[RingSize];
                 _readbackBuffers = new NativeArray<byte>[RingSize];
+                _readbackRequests = new AsyncGPUReadbackRequest[RingSize];
+                _awaitedFrames = new int[RingSize];
                 var bufferSize = _width * _height * 4; // RGBA32 = 4 bytes/pixel
 
                 for (int i = 0; i < RingSize; i++)
                 {
                     _rtRing[i] = RenderTexture.GetTemporary(_width, _height, 24, RenderTextureFormat.ARGB32);
                     _slotBusy[i] = 0;
+                    _awaitedFrames[i] = NoFrame;
                     _readbackBuffers[i] = new NativeArray<byte>(
                         bufferSize, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 }
@@ -244,11 +251,12 @@ namespace UnityBridge.Tools
                     _playModeOverrideActive = false;
                 }
 
-                // P1: Wait for both pending readbacks and writes to complete
+                CompletePendingReadbacks();
+
+                // P1: Writes run on the thread pool, so blocking the main thread does not stall them
                 var waitStart = DateTime.UtcNow;
                 var timeout = ToolConstants.RecorderStopTimeoutSeconds;
-                while ((Interlocked.CompareExchange(ref _pendingReadbacks, 0, 0) > 0
-                        || Interlocked.CompareExchange(ref _pendingWrites, 0, 0) > 0)
+                while (Interlocked.CompareExchange(ref _pendingWrites, 0, 0) > 0
                        && (DateTime.UtcNow - waitStart).TotalSeconds < timeout)
                 {
                     Thread.Sleep(10);
@@ -285,6 +293,23 @@ namespace UnityBridge.Tools
                     ["outputDir"] = _outputDir,
                     ["format"] = _format
                 };
+            }
+
+            /// <summary>
+            /// Finishes outstanding readbacks here: their callbacks run on the main thread,
+            /// so they would never arrive while Stop blocks it.
+            /// </summary>
+            private void CompletePendingReadbacks()
+            {
+                for (int slot = 0; slot < RingSize; slot++)
+                {
+                    int frameIndex = _awaitedFrames[slot];
+                    if (frameIndex == NoFrame) continue;
+
+                    var request = _readbackRequests[slot];
+                    request.WaitForCompletion();
+                    OnReadbackComplete(slot, frameIndex, request);
+                }
             }
 
             public JObject GetStatus()
@@ -364,12 +389,14 @@ namespace UnityBridge.Tools
                 {
                     // P1: Track pending readbacks
                     Interlocked.Increment(ref _pendingReadbacks);
+                    _awaitedFrames[slot] = frameIndex;
 
                     var req = AsyncGPUReadback.RequestIntoNativeArray(
                         ref _readbackBuffers[slot],
                         _rtRing[slot], 0, TextureFormat.RGBA32,
                         request => OnReadbackComplete(slot, frameIndex, request));
                     req.forcePlayerLoopUpdate = true;
+                    _readbackRequests[slot] = req;
                 }
                 else
                 {
@@ -411,11 +438,16 @@ namespace UnityBridge.Tools
 
             private void OnReadbackComplete(int slot, int frameIndex, AsyncGPUReadbackRequest request)
             {
+                // Already handled: Stop and the readback callback can both report the same frame
+                if (_awaitedFrames[slot] != frameIndex) return;
+                _awaitedFrames[slot] = NoFrame;
+
                 // P1: Readback complete
                 Interlocked.Decrement(ref _pendingReadbacks);
 
                 if (request.hasError)
                 {
+                    Interlocked.Increment(ref _failedWrites);
                     BridgeLog.Warn($"[Recorder] AsyncGPUReadback failed for frame {frameIndex}");
                     Interlocked.Exchange(ref _slotBusy[slot], 0);
                     return;
