@@ -150,12 +150,18 @@ def _warn_deprecated_console_opts(verbose_legacy: bool, count: int | None, filte
             print_warning(msg)
 
 
+def _print_verbatim(text: str) -> None:
+    # escape() doubles trailing backslashes when nothing follows them
+    body = text.rstrip("\\")
+    print_line(escape(body) + text[len(body) :])
+
+
 def _print_console_entries(entries: list[dict[str, Any]], include_stacktrace: bool) -> None:
     for entry in entries:
-        print_line(escape(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}"))
+        _print_verbatim(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
         if include_stacktrace and entry.get("stackTrace"):
             for st_line in entry["stackTrace"].split("\n"):
-                print_line(escape(f"  {st_line}"))
+                _print_verbatim(f"  {st_line}")
 
 
 @console_app.command("clear")
