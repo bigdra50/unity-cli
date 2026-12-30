@@ -176,3 +176,38 @@ class TestDiffAfterReload:
         result = store.diff("s", self._tree(100, "off"))
         assert (result["added"], result["removed"]) == ([], [])
         assert [(c["name"], c["ref"]) for c in result["changed"]] == [("Tab", "ref_103")]
+
+
+def _element(ref: str, name: str, *children: dict[str, Any], classes: tuple[str, ...] = ()) -> dict[str, Any]:
+    return {
+        "ref": ref,
+        "type": "VisualElement",
+        "name": name,
+        "classes": list(classes),
+        "children": list(children),
+    }
+
+
+class TestElementIdentity:
+    def test_renamed_parent_keeps_refs(self, store: SnapshotStore) -> None:
+        store.save("s", {"tree": _element("ref_1", "Panel", _element("ref_2", "Tab", classes=("off",)))})
+        result = store.diff("s", {"tree": _element("ref_1", "Renamed", _element("ref_2", "Tab", classes=("on",)))})
+        assert (result["added"], result["removed"]) == ([], [])
+        assert [c["ref"] for c in result["changed"]] == ["ref_2"]
+
+    def test_refs_restarted_with_an_element_inserted(self, store: SnapshotStore) -> None:
+        store.save("s", {"tree": _element("ref_1", "", _element("ref_2", "A"), _element("ref_3", "B"))})
+        result = store.diff(
+            "s",
+            {"tree": _element("ref_1", "", _element("ref_2", "New"), _element("ref_3", "A"), _element("ref_4", "B"))},
+        )
+        assert [e["name"] for e in result["added"]] == ["New"]
+        assert (result["removed"], result["changed"]) == ([], [])
+
+    def test_name_containing_a_separator(self, store: SnapshotStore) -> None:
+        nested = _element("ref_2", "x", _element("ref_3", "y"))
+        store.save("s", {"tree": _element("ref_1", "", nested, _element("ref_4", "x[0]/VisualElement#y"))})
+        result = store.diff(
+            "s", {"tree": _element("ref_9", "", _element("ref_10", "x"), _element("ref_11", "x[0]/VisualElement#y"))}
+        )
+        assert [e["name"] for e in result["removed"]] == ["y"]

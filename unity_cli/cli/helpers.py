@@ -59,9 +59,9 @@ def _exit_usage(message: str, usage: str) -> None:
 def absolute_output_path(path: str | None) -> str | None:
     """Resolve a path against the shell's directory, because Unity has another one.
 
-    A Windows path given to a CLI on WSL is already absolute for the Editor.
+    An absolute Windows path stays as it is even where the shell is not on Windows.
     """
-    if not path or PureWindowsPath(path).drive:
+    if not path or PureWindowsPath(path).is_absolute():
         return path or None
     return os.path.abspath(path)
 

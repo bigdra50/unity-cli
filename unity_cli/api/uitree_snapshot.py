@@ -42,7 +42,8 @@ def _flatten_tree(root: dict[str, Any], out: list[dict[str, Any]]) -> None:
 
 
 def _path_segment(node: dict[str, Any], index: int) -> str:
-    return f"{node.get('type', '')}#{node.get('name', '')}[{index}]"
+    name = (node.get("name") or "").replace("\\", "\\\\").replace("/", "\\/")
+    return f"{node.get('type', '')}#{name}[{index}]"
 
 
 class SnapshotStore:
@@ -130,12 +131,25 @@ def _compare_elements(baseline: list[dict[str, Any]], current: list[dict[str, An
 
 
 def _refs_are_stable(baseline: list[dict[str, Any]], current: list[dict[str, Any]]) -> bool:
-    """Whether both dumps come from one session: a reload gives new refs, an Editor restart reuses old ones."""
+    """Whether both dumps come from one session: a reload gives new refs, an Editor restart reuses old ones.
+
+    After a restart, names move to other refs. A name that only appears or disappears is a rename.
+    """
     if not all(e["ref"] for e in (*baseline, *current)):
         return False
-    identities = {e["ref"]: (e["type"], e["name"]) for e in baseline}
-    shared = [e for e in current if e["ref"] in identities]
-    return bool(shared) and all(identities[e["ref"]] == (e["type"], e["name"]) for e in shared)
+    before = {e["ref"]: e for e in baseline}
+    after = {e["ref"]: e for e in current}
+    shared = before.keys() & after.keys()
+    if not shared or any(before[r]["type"] != after[r]["type"] for r in shared):
+        return False
+    return not _names_moved(before, after)
+
+
+def _names_moved(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> bool:
+    renamed = {r for r in before.keys() & after.keys() if before[r]["name"] != after[r]["name"]}
+    old_names = {before[r]["name"] for r in renamed}
+    new_names = {after[r]["name"] for r in renamed | (after.keys() - before.keys())}
+    return bool(old_names & new_names - {"", None})
 
 
 def _find_class_changes(

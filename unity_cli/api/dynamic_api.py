@@ -8,6 +8,8 @@ from unity_cli.api.schema_cache import SchemaCache
 from unity_cli.exceptions import UnityCLIError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from unity_cli.client import RelayConnection
 
 
@@ -95,7 +97,10 @@ class DynamicAPI:
             return None
 
         target = self._conn.instance
-        matching = [i for i in instances if _is_target_instance(i, target)] or instances
+        if target:
+            matching = _match_target(instances, target)
+        else:
+            matching = [i for i in instances if i.get("is_default")] or instances
         if len(matching) != 1:
             return None
         version: str | None = matching[0].get("unity_version")
@@ -130,10 +135,31 @@ class DynamicAPI:
         }
 
 
-def _is_target_instance(instance: dict[str, Any], target: str | None) -> bool:
-    if not target:
-        return bool(instance.get("is_default"))
-    return target in (instance.get("instance_id"), instance.get("project_name"), str(instance.get("ref_id")))
+def _match_target(instances: list[dict[str, Any]], target: str) -> list[dict[str, Any]]:
+    """Match in the order of InstanceRegistry._resolve_instance in the relay; more than one match is ambiguous."""
+    try:
+        ref_id: int | None = int(target)
+    except ValueError:
+        ref_id = None
+
+    def path(i: dict[str, Any]) -> str:
+        return str(i.get("instance_id") or "")
+
+    def name(i: dict[str, Any]) -> str:
+        return str(i.get("project_name") or "")
+
+    stages: list[Callable[[dict[str, Any]], bool]] = [
+        lambda i: ref_id is not None and i.get("ref_id") == ref_id,
+        lambda i: path(i) == target,
+        lambda i: name(i) == target,
+        lambda i: path(i).endswith(("/" + target, "\\" + target)),
+        lambda i: name(i).startswith(target),
+    ]
+    for stage in stages:
+        matches = [i for i in instances if stage(i)]
+        if matches:
+            return matches
+    return []
 
 
 def _filter_by_namespace(methods: list[dict[str, Any]], namespaces: list[str]) -> list[dict[str, Any]]:

@@ -106,6 +106,21 @@ class TestErrorHandling:
         sut.run(panel="GameView", count=1)
         assert set(mock_console.get.call_args.kwargs["types"]) == {"error", "assert", "exception"}
 
+    def test_each_error_is_reported_once_without_clearing_later_ones(
+        self, sut: MonkeyRunner, mock_console: MagicMock
+    ) -> None:
+        a, b = {"type": "assert", "message": "A"}, {"type": "error", "message": "B"}
+        mock_console.get.side_effect = [
+            {"entries": [a]},
+            {"entries": [{**a, "timestamp": "later"}]},
+            {"entries": [b, a]},  # newest first
+            {"entries": [a, b, a]},
+            {"entries": [b]},  # the Editor cleared the console
+        ]
+        result = sut.run(panel="P", count=4, seed=42, interval=0, error_check_interval=1)
+        assert [e["message"] for e in result.errors] == ["A", "B", "A", "B"]
+        assert mock_console.clear.call_count == 1
+
     def test_stop_on_error(self, sut: MonkeyRunner, mock_console: MagicMock) -> None:
         mock_console.get.side_effect = [
             {"entries": [{"message": "Error!"}]},
