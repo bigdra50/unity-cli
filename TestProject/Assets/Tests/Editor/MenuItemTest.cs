@@ -55,6 +55,33 @@ namespace UnityBridge
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Context_GameObjectWithTheMethod_InvokesItsComponent(bool useTarget)
+        {
+            // The script belongs to Assembly-CSharp, which this assembly can't reference
+            var script = TypeCache.GetTypesDerivedFrom<MonoBehaviour>().Single(t => t.FullName == "ContextMenuTest");
+            var go = new GameObject("MenuItemTestTarget");
+            var previous = Selection.objects;
+            try
+            {
+                var component = go.AddComponent(script);
+                Selection.objects = useTarget ? new Object[0] : new Object[] { go };
+
+                var parameters = new JObject { ["action"] = "context", ["method"] = "Increment Counter" };
+                if (useTarget) parameters["target"] = go.name;
+                Tools.MenuItem.HandleCommand(parameters);
+
+                using var serialized = new SerializedObject(component);
+                Assert.That(serialized.FindProperty("counter").intValue, Is.EqualTo(1));
+            }
+            finally
+            {
+                Selection.objects = previous;
+                Object.DestroyImmediate(go);
+            }
+        }
+
         [Test]
         public void Context_SelectedAsset_IsInvoked()
         {

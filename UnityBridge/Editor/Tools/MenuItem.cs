@@ -152,7 +152,7 @@ namespace UnityBridge.Tools
             // If target is a GameObject, search for components with matching ContextMenu
             if (target is GameObject go)
             {
-                foreach (var candidate in candidates.Where(c => typeof(Component).IsAssignableFrom(c.Type)))
+                foreach (var candidate in candidates.Where(c => typeof(UnityEngine.Component).IsAssignableFrom(c.Type)))
                 {
                     var component = go.GetComponent(candidate.Type);
                     if (component != null)
@@ -286,7 +286,7 @@ namespace UnityBridge.Tools
             foreach (var candidate in candidates)
             {
                 UnityEngine.Object instance = obj is GameObject go
-                    ? typeof(Component).IsAssignableFrom(candidate.Type) ? go.GetComponent(candidate.Type) : null
+                    ? typeof(UnityEngine.Component).IsAssignableFrom(candidate.Type) ? go.GetComponent(candidate.Type) : null
                     : candidate.Type.IsInstanceOfType(obj) ? obj : null;
 
                 if (instance != null) return (candidate.Method, instance);
