@@ -77,5 +77,5 @@ def config_init(
         raise typer.Exit(ExitCode.USAGE_ERROR) from None
 
     default_config = UnityCLIConfig()
-    output_path.write_text(default_config.to_toml())
+    output_path.write_text(default_config.to_toml(), encoding="utf-8")
     print_success(f"Created {output_path}")
