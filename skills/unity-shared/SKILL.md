@@ -56,7 +56,7 @@ for _ in $(seq 1 15); do
 done
 
 # 4. Error/Warning 取得 (--count は deprecated. head -N を使う)
-u -i <instance> console get -l E,W | head -50
+u -i <instance> console get -l W | head -50
 ```
 
 `u state --json` の出力例 (抜粋, キーはトップレベル):
