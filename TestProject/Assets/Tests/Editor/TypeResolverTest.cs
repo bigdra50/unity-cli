@@ -48,6 +48,17 @@ namespace UnityBridge
         }
 
         /// <summary>
+        /// 名前空間なしの型は、別アセンブリの同じショートネームの型より優先されること。
+        /// </summary>
+        [Test]
+        public void FindType_GlobalNamespaceType_WinsOverShortNameInAnotherAssembly()
+        {
+            var actual = TypeResolver.FindType("Timer");
+
+            Assert.That(actual, Is.EqualTo(typeof(global::Timer)));
+        }
+
+        /// <summary>
         /// 存在しない型名で null を返すこと。
         /// </summary>
         [Test]
@@ -103,4 +114,9 @@ namespace UnityBridge
             Assert.That(actual, Is.EqualTo(typeof(Rigidbody)));
         }
     }
+}
+
+/// <summary>System.Threading.Timer と同じ名前の、名前空間なしの型。</summary>
+public class Timer
+{
 }
