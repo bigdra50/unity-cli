@@ -98,8 +98,8 @@ u console get -s > "console_$(date +%Y%m%d_%H%M%S).log"
 # messageフィールドだけ抽出
 u console get --json | jq -r '.entries[].message'
 
-# Error以上のログのタイムスタンプとメッセージ
-u console get --json | jq -r '.entries[] | select(.type >= 2) | "\(.timestamp) \(.message)"'
+# エラーと例外の種類とメッセージ
+u console get --json | jq -r '.entries[] | select(.type == "error" or .type == "exception") | "\(.type) \(.message)"'
 ```
 
 ---

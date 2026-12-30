@@ -5,9 +5,7 @@ using System.Reflection;
 using Newtonsoft.Json.Linq;
 using UnityBridge.Helpers;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace UnityBridge.Tools
 {
@@ -279,7 +277,7 @@ namespace UnityBridge.Tools
             SetSerializedPropertyValue(sp, valueToken);
             so.ApplyModifiedProperties();
             EditorUtility.SetDirty(gameObject);
-            EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+            SceneDirtyMarker.MarkActiveScene();
 
             return new JObject
             {

@@ -167,8 +167,7 @@ namespace UnityBridge.Tools
                         {
                             message,
                             type = entryType,
-                            stackTrace,
-                            timestamp = DateTime.Now.ToString("HH:mm:ss")
+                            stackTrace
                         });
                     }
                     else
@@ -176,8 +175,7 @@ namespace UnityBridge.Tools
                         entries.Add(new
                         {
                             message,
-                            type = entryType,
-                            timestamp = DateTime.Now.ToString("HH:mm:ss")
+                            type = entryType
                         });
                     }
                 }

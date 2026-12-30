@@ -126,7 +126,8 @@ namespace UnityBridge.Tools
                             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
                         {
                             var attr = method.GetCustomAttribute<ContextMenu>();
-                            if (attr == null) continue;
+                            // A validation method shares the menu path of the method it enables
+                            if (attr == null || attr.validate) continue;
 
                             if (attr.menuItem == methodName ||
                                 method.Name == methodName)
@@ -152,7 +153,7 @@ namespace UnityBridge.Tools
             // If target is a GameObject, search for components with matching ContextMenu
             if (target is GameObject go)
             {
-                foreach (var candidate in candidates)
+                foreach (var candidate in candidates.Where(c => typeof(UnityEngine.Component).IsAssignableFrom(c.Type)))
                 {
                     var component = go.GetComponent(candidate.Type);
                     if (component != null)
@@ -188,7 +189,7 @@ namespace UnityBridge.Tools
             {
                 var targetType = target.GetType();
                 var match = candidates.FirstOrDefault(c =>
-                    c.Type.IsAssignableFrom(targetType) || targetType.IsAssignableFrom(c.Type));
+                    c.Type.IsInstanceOfType(target));
 
                 if (match.Method == null)
                 {
@@ -228,15 +229,13 @@ namespace UnityBridge.Tools
             var results = new JArray();
             foreach (var obj in selection)
             {
-                var objType = obj.GetType();
-                var match = candidates.FirstOrDefault(c =>
-                    c.Type.IsAssignableFrom(objType) || objType.IsAssignableFrom(c.Type));
+                var (method, instance) = FindInvocation(obj, candidates);
 
-                if (match.Method != null)
+                if (method != null)
                 {
                     try
                     {
-                        match.Method.Invoke(obj, null);
+                        method.Invoke(instance, null);
                         results.Add(new JObject
                         {
                             ["success"] = true,
@@ -255,11 +254,46 @@ namespace UnityBridge.Tools
                 }
             }
 
+            if (results.Count == 0)
+            {
+                throw new ProtocolException(
+                    ErrorCode.InvalidParams,
+                    $"ContextMenu '{methodName}' not found on the selected object(s)");
+            }
+
+            var failures = results.Where(r => !r["success"].Value<bool>()).ToList();
+            if (failures.Count > 0)
+            {
+                var details = string.Join(", ", failures.Select(r => $"{r["target"]}: {r["error"]}"));
+                throw new ProtocolException(
+                    ErrorCode.InternalError,
+                    $"Failed to invoke on {failures.Count} of {results.Count} object(s): {details}");
+            }
+
             return new JObject
             {
                 ["results"] = results,
                 ["processed"] = results.Count
             };
+        }
+
+        /// <summary>
+        /// Finds what to call for a selected object: the object itself, or a component when it is a GameObject.
+        /// </summary>
+        private static (MethodInfo Method, UnityEngine.Object Instance) FindInvocation(
+            UnityEngine.Object obj,
+            List<(MethodInfo Method, Type Type, string MenuName)> candidates)
+        {
+            foreach (var candidate in candidates)
+            {
+                UnityEngine.Object instance = obj is GameObject go
+                    ? typeof(UnityEngine.Component).IsAssignableFrom(candidate.Type) ? go.GetComponent(candidate.Type) : null
+                    : candidate.Type.IsInstanceOfType(obj) ? obj : null;
+
+                if (instance != null) return (candidate.Method, instance);
+            }
+
+            return (null, null);
         }
 
         private record MenuItemInfo(string Path, int Priority, string Shortcut, string DeclaringType);
@@ -278,42 +312,44 @@ namespace UnityBridge.Tools
                         foreach (var method in type.GetMethods(
                             BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                         {
-                            var attr = method.GetCustomAttribute<UnityEditor.MenuItem>();
-                            if (attr == null) continue;
-
-                            // Skip validation methods
-                            if (attr.validate) continue;
-
-                            var path = attr.menuItem;
-
-                            // Apply filter
-                            if (!string.IsNullOrEmpty(filter) &&
-                                !path.Contains(filter, StringComparison.OrdinalIgnoreCase))
-                                continue;
-
-                            // Extract shortcut from path (e.g., "Edit/Play %P")
-                            var shortcut = "";
-                            var spaceIdx = path.LastIndexOf(' ');
-                            if (spaceIdx > 0)
+                            // A method can carry several MenuItem attributes
+                            foreach (var attr in method.GetCustomAttributes<UnityEditor.MenuItem>())
                             {
-                                var possibleShortcut = path.Substring(spaceIdx + 1);
-                                if (possibleShortcut.StartsWith("%") ||
-                                    possibleShortcut.StartsWith("#") ||
-                                    possibleShortcut.StartsWith("&") ||
-                                    possibleShortcut.StartsWith("_"))
+                                // Skip validation methods
+                                if (attr.validate) continue;
+
+                                var path = attr.menuItem;
+
+                                // Apply filter
+                                if (!string.IsNullOrEmpty(filter) &&
+                                    !path.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
+                                // Extract shortcut from path (e.g., "Edit/Play %P")
+                                var shortcut = "";
+                                var spaceIdx = path.LastIndexOf(' ');
+                                if (spaceIdx > 0)
                                 {
-                                    shortcut = possibleShortcut;
-                                    path = path.Substring(0, spaceIdx);
+                                    var possibleShortcut = path.Substring(spaceIdx + 1);
+                                    if (possibleShortcut.StartsWith("%") ||
+                                        possibleShortcut.StartsWith("#") ||
+                                        possibleShortcut.StartsWith("&") ||
+                                        possibleShortcut.StartsWith("_"))
+                                    {
+                                        shortcut = possibleShortcut;
+                                        path = path.Substring(0, spaceIdx);
+                                    }
                                 }
+
+                                items.Add(new MenuItemInfo(
+                                    path,
+                                    attr.priority,
+                                    shortcut,
+                                    type.FullName ?? type.Name
+                                ));
+
+                                if (items.Count >= limit) break;
                             }
-
-                            items.Add(new MenuItemInfo(
-                                path,
-                                attr.priority,
-                                shortcut,
-                                type.FullName ?? type.Name
-                            ));
-
                             if (items.Count >= limit) break;
                         }
                         if (items.Count >= limit) break;

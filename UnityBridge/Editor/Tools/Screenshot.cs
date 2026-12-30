@@ -268,8 +268,21 @@ namespace UnityBridge.Tools
             var tcs = new TaskCompletionSource<JObject>(TaskCreationOptions.RunContinuationsAsynchronously);
             var framesToWait = 2;
             var captured = false;
+            var lastLength = 0L;
             var startTime = DateTime.UtcNow;
             const int timeoutSeconds = 10;
+
+            // The file is written asynchronously. Capture to a new name so that an existing file
+            // at the requested path cannot be mistaken for the result.
+            var tempPath = Path.Combine(
+                Path.GetDirectoryName(path) ?? "", $".{Guid.NewGuid():N}{Path.GetExtension(path)}");
+
+            void Fail(Exception error)
+            {
+                EditorApplication.update -= OnUpdate;
+                try { File.Delete(tempPath); } catch { /* best effort */ }
+                tcs.TrySetException(error);
+            }
 
             void OnUpdate()
             {
@@ -277,8 +290,7 @@ namespace UnityBridge.Tools
                 {
                     if ((DateTime.UtcNow - startTime).TotalSeconds > timeoutSeconds)
                     {
-                        EditorApplication.update -= OnUpdate;
-                        tcs.TrySetException(new ProtocolException(
+                        Fail(new ProtocolException(
                             ErrorCode.InternalError,
                             "GameView screenshot capture timed out"));
                         return;
@@ -292,12 +304,12 @@ namespace UnityBridge.Tools
 
                     if (!captured)
                     {
-                        ScreenCapture.CaptureScreenshot(path, superSize);
+                        ScreenCapture.CaptureScreenshot(tempPath, superSize);
                         captured = true;
                         return;
                     }
 
-                    if (File.Exists(path) && new FileInfo(path).Length > 0)
+                    if (TryPublishCapture(tempPath, path, ref lastLength))
                     {
                         EditorApplication.update -= OnUpdate;
                         tcs.TrySetResult(new JObject
@@ -311,8 +323,7 @@ namespace UnityBridge.Tools
                 }
                 catch (Exception ex)
                 {
-                    EditorApplication.update -= OnUpdate;
-                    tcs.TrySetException(ex is ProtocolException ? ex :
+                    Fail(ex is ProtocolException ? ex :
                         new ProtocolException(ErrorCode.InternalError,
                             $"GameView screenshot failed: {ex.Message}"));
                 }
@@ -322,6 +333,30 @@ namespace UnityBridge.Tools
             EditorApplication.QueuePlayerLoopUpdate();
 
             return tcs.Task;
+        }
+
+        /// <summary>
+        /// Moves the capture to its destination once its size has stopped growing.
+        /// </summary>
+        internal static bool TryPublishCapture(string tempPath, string path, ref long lastLength)
+        {
+            var file = new FileInfo(tempPath);
+            var length = file.Exists ? file.Length : 0;
+            var isStable = length > 0 && length == lastLength;
+            lastLength = length;
+            if (!isStable) return false;
+
+            try
+            {
+                File.Copy(tempPath, path, overwrite: true);
+                File.Delete(tempPath);
+                return true;
+            }
+            catch (IOException)
+            {
+                // Still open for writing (Windows); retry on the next update
+                return false;
+            }
         }
 
         private static JObject CaptureCamera(JObject parameters, string format, int quality)

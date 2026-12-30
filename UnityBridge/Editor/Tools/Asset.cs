@@ -65,7 +65,7 @@ namespace UnityBridge.Tools
             }
 
             // Ensure directory exists
-            var directory = System.IO.Path.GetDirectoryName(path);
+            var directory = GetAssetDirectory(path);
             if (!string.IsNullOrEmpty(directory) && !AssetDatabase.IsValidFolder(directory))
             {
                 CreateFolderRecursively(directory);
@@ -127,7 +127,7 @@ namespace UnityBridge.Tools
             }
 
             // Ensure directory exists
-            var directory = System.IO.Path.GetDirectoryName(path);
+            var directory = GetAssetDirectory(path);
             if (!string.IsNullOrEmpty(directory) && !AssetDatabase.IsValidFolder(directory))
             {
                 CreateFolderRecursively(directory);
@@ -267,6 +267,13 @@ namespace UnityBridge.Tools
             return AssetDatabase.GetMainAssetTypeAtPath(path) != null;
 #endif
         }
+
+        /// <summary>
+        /// Parent folder with '/' separators. Path.GetDirectoryName returns '\\' on Windows,
+        /// which AssetDatabase and CreateFolderRecursively do not accept.
+        /// </summary>
+        internal static string GetAssetDirectory(string path)
+            => System.IO.Path.GetDirectoryName(path)?.Replace('\\', '/');
 
         private static void CreateFolderRecursively(string path)
         {

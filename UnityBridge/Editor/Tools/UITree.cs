@@ -255,23 +255,35 @@ namespace UnityBridge.Tools
                 button = button,
                 clickCount = clickCount
             };
-            using (var pu = PointerUpEvent.GetPooled(up))
+            // UI Toolkit raises ClickEvent itself while handling PointerUpEvent; sending another
+            // one unconditionally would click twice
+            var visualTree = target.panel.visualTree;
+            var clicked = false;
+            EventCallback<ClickEvent> onClick = _ => clicked = true;
+            visualTree.RegisterCallback(onClick, TrickleDown.TrickleDown);
+            try
             {
+                using var pu = PointerUpEvent.GetPooled(up);
                 pu.target = target;
-                target.panel.visualTree.SendEvent(pu);
+                visualTree.SendEvent(pu);
+            }
+            finally
+            {
+                visualTree.UnregisterCallback(onClick, TrickleDown.TrickleDown);
             }
 
-            var click = new Event
+            if (!clicked)
             {
-                type = EventType.MouseUp,
-                mousePosition = center,
-                button = button,
-                clickCount = clickCount
-            };
-            using (var ce = ClickEvent.GetPooled(click))
-            {
+                var click = new Event
+                {
+                    type = EventType.MouseUp,
+                    mousePosition = center,
+                    button = button,
+                    clickCount = clickCount
+                };
+                using var ce = ClickEvent.GetPooled(click);
                 ce.target = target;
-                target.panel.visualTree.SendEvent(ce);
+                visualTree.SendEvent(ce);
             }
 
             return new JObject
