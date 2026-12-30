@@ -10,7 +10,7 @@ from unity_cli.cli.exit_codes import ExitCode
 from unity_cli.cli.output import get_err_console, is_no_color
 
 _COMPLETION_SCRIPTS = {
-    "zsh": """#compdef u unity unity-cli
+    "zsh": """#compdef u unity-cli
 
 _unity_cli() {
   eval $(env _TYPER_COMPLETE_ARGS="${words[1,$CURRENT]}" _U_COMPLETE=complete_zsh u)
@@ -20,23 +20,22 @@ _unity_cli "$@"
 """,
     "bash": """_unity_cli() {
   local IFS=$'\\n'
-  COMPREPLY=($(env _TYPER_COMPLETE_ARGS="${COMP_WORDS[*]}" _U_COMPLETE=complete_bash u))
+  COMPREPLY=($(env COMP_WORDS="${COMP_WORDS[*]}" COMP_CWORD=$COMP_CWORD _U_COMPLETE=complete_bash u))
   return 0
 }
 
-complete -o default -F _unity_cli u unity unity-cli
+complete -o default -F _unity_cli u unity-cli
 """,
-    "fish": """complete -c u -f -a "(env _TYPER_COMPLETE_ARGS=(commandline -cp) _U_COMPLETE=complete_fish u)"
-complete -c unity -f -a "(env _TYPER_COMPLETE_ARGS=(commandline -cp) _U_COMPLETE=complete_fish unity)"
-complete -c unity-cli -f -a "(env _TYPER_COMPLETE_ARGS=(commandline -cp) _U_COMPLETE=complete_fish unity-cli)"
+    "fish": """complete -c u -f -a "(env _U_COMPLETE=complete_fish _TYPER_COMPLETE_FISH_ACTION=get-args _TYPER_COMPLETE_ARGS=(commandline -cp) u)"
+complete -c unity-cli -f -a "(env _U_COMPLETE=complete_fish _TYPER_COMPLETE_FISH_ACTION=get-args _TYPER_COMPLETE_ARGS=(commandline -cp) u)"
 """,
-    "powershell": """Register-ArgumentCompleter -Native -CommandName u,unity,'unity-cli' -ScriptBlock {
+    "powershell": """Register-ArgumentCompleter -Native -CommandName u,'unity-cli' -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
-    $cmd = $commandAst.CommandElements[0].Value
     $env:_TYPER_COMPLETE_ARGS = $commandAst.ToString()
+    $env:_TYPER_COMPLETE_WORD_TO_COMPLETE = $wordToComplete
     $env:_U_COMPLETE = "complete_powershell"
     try {
-        & $cmd | ForEach-Object {
+        u | ForEach-Object {
             $parts = $_ -split ':::', 2
             $text = $parts[0]
             $desc = if ($parts.Count -ge 2) { $parts[1] } else { $text }
@@ -44,6 +43,7 @@ complete -c unity-cli -f -a "(env _TYPER_COMPLETE_ARGS=(commandline -cp) _U_COMP
         }
     } finally {
         Remove-Item Env:_TYPER_COMPLETE_ARGS -ErrorAction SilentlyContinue
+        Remove-Item Env:_TYPER_COMPLETE_WORD_TO_COMPLETE -ErrorAction SilentlyContinue
         Remove-Item Env:_U_COMPLETE -ErrorAction SilentlyContinue
     }
 }
