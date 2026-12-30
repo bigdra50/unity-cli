@@ -17,7 +17,7 @@ TagManager:
   - Enemy
   layers:
   - Default
-  - 
+  - {empty}
   m_SortingLayers:
 {layers}  m_RenderingLayers:
   - Light Layer 1
@@ -29,6 +29,6 @@ def test_all_sorting_layers_are_returned(tmp_path: Path, names: list[str]) -> No
     layers = "".join(f"  - name: {n}\n    uniqueID: {i}\n    locked: 0\n" for i, n in enumerate(names))
     settings_dir = tmp_path / "ProjectSettings"
     settings_dir.mkdir()
-    (settings_dir / "TagManager.asset").write_text(TAG_MANAGER.format(layers=layers), encoding="utf-8")
+    (settings_dir / "TagManager.asset").write_text(TAG_MANAGER.format(layers=layers, empty=""), encoding="utf-8")
 
     assert project.TagLayerSettings.from_file(tmp_path).sorting_layers == names
