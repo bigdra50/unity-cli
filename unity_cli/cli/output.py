@@ -156,7 +156,7 @@ def print_line(text: str) -> None:
 def print_verbatim(text: str) -> None:
     """Print text from outside the CLI (e.g. log messages) without interpreting Rich markup or emoji codes."""
     if console.no_color:
-        print(text)
+        print(Text(text).plain)  # Text drops control characters such as the CR of CRLF
     else:
         console.print(text, markup=False, emoji=False, soft_wrap=True)
 

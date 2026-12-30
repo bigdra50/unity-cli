@@ -26,3 +26,13 @@ def test_message_and_stacktrace_are_printed_verbatim(capsys: pytest.CaptureFixtu
     _print_console_entries([entry], include_stacktrace=True)
 
     assert capsys.readouterr().out.splitlines() == [f"12:00:00 log {MESSAGE}", "  at Foo[T] () [/a]\\\\"]
+
+
+def test_piped_output_drops_carriage_returns(capsys: pytest.CaptureFixture[str]) -> None:
+    configure_output(OutputMode.PLAIN)
+    try:
+        _print_console_entries([{"message": "x", "stackTrace": "at A ()\r\nat B ()"}], include_stacktrace=True)
+    finally:
+        configure_output(OutputMode.PRETTY)
+
+    assert capsys.readouterr().out == " log x\n  at A ()\n  at B ()\n"
