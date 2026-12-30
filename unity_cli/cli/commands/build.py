@@ -117,10 +117,10 @@ def build_run(
             output_path=output,
             scenes=scenes,
         )
+        build_result = result.get("result", "Unknown")
         if _should_json(context, json_flag):
             print_json(result)
         else:
-            build_result = result.get("result", "Unknown")
             if build_result == "Succeeded":
                 print_success(f"Build succeeded: {result.get('outputPath', '')}")
             else:
@@ -143,8 +143,8 @@ def build_run(
                     style = "red" if msg.get("type") == "Error" else "yellow"
                     print_line(f"  [{style}]{msg_type}: {msg_content}[/{style}]")
 
-            if build_result != "Succeeded":
-                raise typer.Exit(ExitCode.OPERATION_ERROR) from None
+        if build_result != "Succeeded":
+            raise typer.Exit(ExitCode.OPERATION_ERROR) from None
     except UnityCLIError as e:
         _handle_error(e)
 
