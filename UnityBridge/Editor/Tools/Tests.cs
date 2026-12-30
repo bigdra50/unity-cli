@@ -88,15 +88,7 @@ namespace UnityBridge.Tools
             if (_activeCollector != null && !_activeCollector.IsComplete)
             {
                 // Allow force-reset of stale collector (cancelled via GUI etc.)
-                const int staleTimeoutSeconds = 120;
-                var inactiveSeconds = (DateTime.UtcNow - _activeCollector.LastActivity).TotalSeconds;
-                if (inactiveSeconds > staleTimeoutSeconds)
-                {
-                    BridgeLog.Warn("[Tests] Force-resetting stale test collector");
-                    Api.UnregisterCallbacks(_activeCollector);
-                    _activeCollector = null;
-                }
-                else
+                if (!ResetIfStale())
                 {
                     throw new ProtocolException(
                         ErrorCode.InvalidParams,
@@ -386,22 +378,8 @@ namespace UnityBridge.Tools
             }
 
             // Detect stale collector (cancelled via GUI or stuck)
-            const int staleTimeoutSeconds = 120;
-            var inactiveSeconds = (DateTime.UtcNow - _activeCollector.LastActivity).TotalSeconds;
-            if (inactiveSeconds > staleTimeoutSeconds)
+            if (ResetIfStale())
             {
-                BridgeLog.Warn(
-                    $"[Tests] Test run appears stale (no activity for {inactiveSeconds:F0}s). Resetting.");
-                Api.UnregisterCallbacks(_activeCollector);
-
-                if (_activeCollector.NeedsRestorePlayModeOptions)
-                {
-                    RestoreEnterPlayModeOptions(
-                        _activeCollector.OriginalEnterPlayModeOptionsEnabled,
-                        _activeCollector.OriginalEnterPlayModeOptions);
-                }
-
-                _activeCollector = null;
                 return new JObject
                 {
                     ["running"] = false,
@@ -418,6 +396,33 @@ namespace UnityBridge.Tools
                 ["failed"] = _activeCollector.Failed,
                 ["skipped"] = _activeCollector.Skipped
             };
+        }
+
+        private static bool ResetIfStale()
+        {
+            var collector = _activeCollector;
+            var inactiveSeconds = (DateTime.UtcNow - collector.LastActivity).TotalSeconds;
+            if (!TestRunStaleness.IsStale(
+                    inactiveSeconds,
+                    collector.TestsStarted > collector.TestsFinished,
+                    collector.Mode == TestMode.PlayMode && EditorApplication.isPlaying))
+            {
+                return false;
+            }
+
+            BridgeLog.Warn(
+                $"[Tests] Test run appears stale (no activity for {inactiveSeconds:F0}s). Resetting.");
+            Api.UnregisterCallbacks(collector);
+
+            if (collector.NeedsRestorePlayModeOptions)
+            {
+                RestoreEnterPlayModeOptions(
+                    collector.OriginalEnterPlayModeOptionsEnabled,
+                    collector.OriginalEnterPlayModeOptions);
+            }
+
+            _activeCollector = null;
+            return true;
         }
 
         private static JObject BuildResultJson(TestResultCollector collector)
@@ -461,7 +466,7 @@ namespace UnityBridge.Tools
         /// </summary>
         private class TestResultCollector : ICallbacks
         {
-            private readonly TestMode _testMode;
+            public TestMode Mode { get; }
 
             // Restoration state (set externally for PlayMode tests)
             public bool NeedsRestorePlayModeOptions { get; set; }
@@ -483,12 +488,12 @@ namespace UnityBridge.Tools
 
             public TestResultCollector(TestMode testMode = TestMode.EditMode)
             {
-                _testMode = testMode;
+                Mode = testMode;
             }
 
             public void RunStarted(ITestAdaptor testsToRun)
             {
-                BridgeLog.Info($"[Tests] Test run started: {testsToRun.TestCaseCount} tests ({_testMode})");
+                BridgeLog.Info($"[Tests] Test run started: {testsToRun.TestCaseCount} tests ({Mode})");
                 IsComplete = false;
                 TestsStarted = 0;
                 TestsFinished = 0;
@@ -550,7 +555,7 @@ namespace UnityBridge.Tools
                     RestoreEnterPlayModeOptions(OriginalEnterPlayModeOptionsEnabled, OriginalEnterPlayModeOptions);
                 }
 
-                BridgeLog.Info($"[Tests] Test run finished ({_testMode}): " +
+                BridgeLog.Info($"[Tests] Test run finished ({Mode}): " +
                          $"Pass={Passed}, Fail={Failed}, Skip={Skipped}, Duration={Duration:F2}s");
 
                 // Notify completion for async callers
