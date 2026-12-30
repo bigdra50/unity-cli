@@ -42,7 +42,7 @@ metadata:
 ```bash
 u -i <instance> console get                   # 全ログ
 u -i <instance> console get -l E | head -10   # Error のみ、先頭10件
-u -i <instance> console get -l E,W            # Error + Warning
+u -i <instance> console get -l W              # Warning 以上（例外を含む）
 u -i <instance> console clear                 # ログクリア
 ```
 

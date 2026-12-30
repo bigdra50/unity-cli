@@ -2,9 +2,19 @@
 # Unity Skills Meta-Cognition Hook
 # Unity 関連キーワードを検出した際に、適切なスキルへのルーティングを指示
 
-# 二重チェック: Unity プロジェクトかどうか（globs のフォールバック）
+# Unity プロジェクトでなければ何もしない
 if [ ! -f "ProjectSettings/ProjectVersion.txt" ]; then
   exit 0  # 何も出力せず終了
+fi
+
+# UserPromptSubmit の hook には matcher がないため、stdin の JSON からプロンプトを取り出して絞り込む
+KEYWORDS='unity|monobehaviour|scriptableobject|gameobject|\.(unity|prefab|asset|meta|asmdef|shader|uxml|uss|cs)([^a-z]|$)'
+KEYWORDS+='|(nullreference|missingreference|missingcomponent)exception|cs[0-9]{4}|uitree|visualelement|ui toolkit|ugui|canvas'
+KEYWORDS+='|rigidbody|collider|animator|navmesh|shader|coroutine'
+KEYWORDS+='|assetbundle|addressables|playmode|editmode|play mode|edit mode|profiler|hierarchy|inspector|compile|build|(^|[^a-z])tests?([^a-z]|$)|scene|prefab|asset|debug|error|bug|verify|apk|aab'
+KEYWORDS+='|コンパイル|ビルド|テスト|検証|エラー|バグ|例外|デバッグ|調査|シーン|アセット|プレハブ|スクリプト|パフォーマンス|最適化|プロファイラ|ゲームオブジェクト|コンポーネント|インスペクタ|パッケージ|依存関係|(^|[^a-z])ui([^a-z]|$)'
+if ! grep -oE '"prompt" *: *"([^"\\]|\\.)*"' | cut -d: -f2- | sed -E 's/\\\\/\//g; s/\\[nrt]/ /g' | grep -qiE "$KEYWORDS"; then
+  exit 0
 fi
 
 cat << 'EOF'
@@ -20,7 +30,7 @@ cat << 'EOF'
 
 | キーワード | スキル | 用途 |
 |-----------|--------|------|
-| コンパイル, テスト, 検証, verify | /unity-preflight | Refresh→Compile→EditModeTest |
+| コンパイル, テスト, 検証, verify | /unity-verify | Refresh→Compile→EditModeTest |
 | エラー, バグ, 調査, debug, 例外 | /unity-debug | ErrorCapture→Classification→Analysis |
 | ビルド, build, apk, aab | /unity-build | Build実行 |
 | シーン, scene, GameObject配置 | /unity-scene | シーン構築（YAML フォールバック対応） |

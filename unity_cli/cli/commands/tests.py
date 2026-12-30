@@ -13,6 +13,7 @@ from unity_cli.cli.helpers import _handle_error, _should_json
 from unity_cli.cli.output import (
     get_err_console,
     is_no_color,
+    print_error,
     print_info,
     print_json,
     print_key_value,
@@ -182,6 +183,10 @@ def tests_run(
         else:
             print_key_value(final)
 
+        if "passed" not in final:
+            # The run ended without results, e.g. it was reset after 120 s without progress
+            print_error("Tests did not finish", "TESTS_INCOMPLETE")
+            raise typer.Exit(ExitCode.TEST_FAILURE)
         if final.get("failed", 0) > 0:
             raise typer.Exit(ExitCode.TEST_FAILURE)
     except UnityCLIError as e:

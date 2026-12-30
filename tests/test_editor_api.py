@@ -144,3 +144,13 @@ class TestRefresh:
 
         params = mock_conn.send_request.call_args[0][1]
         assert params == {}
+
+
+@pytest.mark.parametrize(("is_paused", "action"), [(False, "pause"), (True, "unpause")])
+def test_toggle_pause_switches_state(is_paused: bool, action: str) -> None:
+    conn = MagicMock()
+    conn.send_request.return_value = {"isPaused": is_paused}
+
+    EditorAPI(conn).toggle_pause()
+
+    assert conn.send_request.call_args.args == ("playmode", {"action": action})

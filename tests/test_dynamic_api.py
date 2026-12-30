@@ -15,7 +15,7 @@ from unity_cli.exceptions import UnityCLIError
 @pytest.fixture
 def mock_conn() -> MagicMock:
     """Create a mock relay connection."""
-    conn = MagicMock()
+    conn = MagicMock(instance=None)
     conn.list_instances.return_value = [{"unity_version": "6000.2.6f2"}]
     return conn
 
@@ -152,3 +152,38 @@ class TestSchema:
         mock_conn.send_request.return_value = {**FULL_SCHEMA, "total": 999}
         sut.schema(no_cache=True)
         mock_conn.send_request.assert_called_once()
+
+
+class TestTargetVersion:
+    INSTANCES = [
+        {"instance_id": "/p/A", "project_name": "A", "ref_id": 1, "is_default": True, "unity_version": "2022.3.0f1"},
+        {"instance_id": "/p/B", "project_name": "B", "ref_id": 2, "is_default": False, "unity_version": "6000.0.0f1"},
+    ]
+
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [(None, "2022.3.0f1"), ("B", "6000.0.0f1"), ("/p/B", "6000.0.0f1"), ("2", "6000.0.0f1"), ("unclear", None)],
+    )
+    def test_uses_version_of_target_instance(self, target: str | None, expected: str | None) -> None:
+        conn = MagicMock(instance=target)
+        conn.list_instances.return_value = self.INSTANCES
+        assert DynamicAPI(conn)._get_unity_version_safe() == expected
+
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [("MyG", "1"), ("p/MyGame", "1"), ("p\\Win", "4"), ("02", "2"), ("Other", None), ("My", None), ("3", "3")],
+    )
+    def test_target_is_resolved_like_the_relay_does(self, target: str, expected: str | None) -> None:
+        conn = MagicMock(instance=target)
+        conn.list_instances.return_value = [
+            {"instance_id": path, "project_name": name, "ref_id": ref, "unity_version": str(ref)}
+            for ref, path, name in [
+                (1, "/p/MyGame", "MyGame"),
+                (2, "/p/Other", "Other"),
+                (3, "/q/Other", "Other"),
+                (4, "C:\\p\\Win", "Win"),
+                (5, "/p/02", "02"),
+                (6, "/p/MyTool", "MyTool"),
+            ]
+        ]
+        assert DynamicAPI(conn)._get_unity_version_safe() == expected

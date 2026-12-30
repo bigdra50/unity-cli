@@ -8,6 +8,8 @@ from unity_cli.api.schema_cache import SchemaCache
 from unity_cli.exceptions import UnityCLIError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from unity_cli.client import RelayConnection
 
 
@@ -88,16 +90,21 @@ class DynamicAPI:
         return self._filter_schema(full, namespace, type_name, method_name, limit, offset)
 
     def _get_unity_version_safe(self) -> str | None:
-        """Get Unity version from connected instance, or None."""
+        """Get the Unity version of the instance that requests go to, or None if that is unclear."""
         try:
             instances = self._conn.list_instances()
-            for inst in instances:
-                if inst.get("unity_version"):
-                    version: str = inst["unity_version"]
-                    return version
         except Exception:
-            pass
-        return None
+            return None
+
+        target = self._conn.instance
+        if target:
+            matching = _match_target(instances, target)
+        else:
+            matching = [i for i in instances if i.get("is_default")] or instances
+        if len(matching) != 1:
+            return None
+        version: str | None = matching[0].get("unity_version")
+        return version or None
 
     def _filter_schema(
         self,
@@ -126,6 +133,33 @@ class DynamicAPI:
             "total": total,
             "hasMore": offset + limit < total,
         }
+
+
+def _match_target(instances: list[dict[str, Any]], target: str) -> list[dict[str, Any]]:
+    """Match in the order of InstanceRegistry._resolve_instance in the relay; more than one match is ambiguous."""
+    try:
+        ref_id: int | None = int(target)
+    except ValueError:
+        ref_id = None
+
+    def path(i: dict[str, Any]) -> str:
+        return str(i.get("instance_id") or "")
+
+    def name(i: dict[str, Any]) -> str:
+        return str(i.get("project_name") or "")
+
+    stages: list[Callable[[dict[str, Any]], bool]] = [
+        lambda i: ref_id is not None and i.get("ref_id") == ref_id,
+        lambda i: path(i) == target,
+        lambda i: name(i) == target,
+        lambda i: path(i).endswith(("/" + target, "\\" + target)),
+        lambda i: name(i).startswith(target),
+    ]
+    for stage in stages:
+        matches = [i for i in instances if stage(i)]
+        if matches:
+            return matches
+    return []
 
 
 def _filter_by_namespace(methods: list[dict[str, Any]], namespaces: list[str]) -> list[dict[str, Any]]:

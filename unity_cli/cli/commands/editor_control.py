@@ -101,7 +101,7 @@ def register(app: typer.Typer) -> None:
         """Toggle Play Mode pause (has no effect when not in Play Mode)."""
         context: CLIContext = ctx.obj
         try:
-            context.client.editor.pause()
+            context.client.editor.toggle_pause()
             print_success("Toggled pause")
         except UnityCLIError as e:
             _handle_error(e)

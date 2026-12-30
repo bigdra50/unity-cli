@@ -36,6 +36,7 @@ class MonkeyRunner:
     def __init__(self, uitree: UITreeAPI, console: ConsoleAPI) -> None:
         self._uitree = uitree
         self._console = console
+        self._reported: list[tuple[Any, Any]] = []
 
     def run(
         self,
@@ -75,6 +76,7 @@ class MonkeyRunner:
         rng = random.Random(actual_seed)
 
         self._console.clear()
+        self._reported = []
         start = time.time()
         result = MonkeyResult(seed=actual_seed)
 
@@ -138,9 +140,16 @@ class MonkeyRunner:
         return elements
 
     def _check_errors(self) -> list[dict[str, Any]]:
-        """Check console for new errors since last clear, then clear to avoid duplicates."""
-        resp = self._console.get(types=["error"])
+        """Get errors logged since the last check.
+
+        The console is not cleared, because that would also drop errors logged after the read.
+        """
+        resp = self._console.get(types=["error", "assert", "exception"])
         entries: list[dict[str, Any]] = resp.get("entries", [])
-        if entries:
-            self._console.clear()
-        return [{"source": "console", **e} for e in entries]
+        logged = [(e.get("type"), e.get("message")) for e in entries]
+        # Newest first, so entries reported before are at the end unless the Editor cleared the console
+        new_count = len(logged) - len(self._reported)
+        if new_count < 0 or logged[new_count:] != self._reported:
+            new_count = len(logged)
+        self._reported = logged
+        return [{"source": "console", **e} for e in entries[:new_count]]

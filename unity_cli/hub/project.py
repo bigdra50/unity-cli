@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -137,6 +138,29 @@ class ProjectSettings:
         )
 
 
+_YAML_ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8})|(.))")
+_YAML_CONTROL = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "n": "\n", "v": "\v", "f": "\f", "r": "\r", "e": "\x1b"}
+_YAML_CONTROL |= {"N": "\x85", "_": "\xa0", "L": "\u2028", "P": "\u2029"}
+
+
+def _unescape_yaml(match: re.Match[str]) -> str:
+    code = match[1] or match[2] or match[3]
+    if code and int(code, 16) <= sys.maxunicode:
+        return chr(int(code, 16))
+    return _YAML_CONTROL.get(match[4], match[4]) if match[4] else match[0]
+
+
+def _unquote_yaml(value: str) -> str:
+    """Unity quotes paths that would not be plain YAML scalars, e.g. non-ASCII ones."""
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        unescaped = _YAML_ESCAPE.sub(_unescape_yaml, value[1:-1])
+        # Join surrogate pairs that were written as two escapes
+        return unescaped.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return value
+
+
 @dataclass(frozen=True)
 class BuildScene:
     """Scene included in build."""
@@ -163,9 +187,16 @@ class BuildSettings:
         scenes: list[BuildScene] = []
 
         # Parse scenes using regex (simple YAML parsing)
-        scene_blocks = re.findall(r"-\s+enabled:\s*(\d+)\s+path:\s*([^\s]+)", content)
+        scene_blocks = re.findall(
+            r"-\s+enabled:\s*(\d+)\s+path:\s*(?!-\s|\w+:\s)(\S.*?)\s*(?=^\s+guid:|^\s*-\s|^\s*\w+:|\Z)",
+            content,
+            re.MULTILINE | re.DOTALL,
+        )
         for enabled_str, path in scene_blocks:
-            scenes.append(BuildScene(path=path, enabled=enabled_str == "1"))
+            # A long path continues on the next line, folded at a space unless the line break is escaped
+            unbroken = re.sub(r"(?<!\\)((?:\\\\)*)\\\r?\n\s*", r"\1", path) if path.startswith('"') else path
+            joined = re.sub(r"\s*\n\s*", " ", unbroken)
+            scenes.append(BuildScene(path=_unquote_yaml(joined), enabled=enabled_str == "1"))
 
         return cls(scenes=scenes)
 

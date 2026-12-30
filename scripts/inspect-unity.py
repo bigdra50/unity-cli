@@ -35,6 +35,10 @@ EXCLUDED_INSPECTIONS = frozenset({"InconsistentNaming"})
 # ── tool checks ──────────────────────────────────────────────────────────
 
 
+class ToolError(Exception):
+    """An analysis tool did not produce a report."""
+
+
 def check_tool(name: str) -> bool:
     return shutil.which(name) is not None
 
@@ -107,14 +111,10 @@ def run_inspectcode(sln_path: Path, output_dir: Path, severity: str) -> tuple[Pa
     print(f"Running: {' '.join(cmd)}")
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        print(f"inspectcode failed (exit {result.returncode}):")
-        if result.stderr:
-            print(result.stderr)
-        return filtered_sarif, 0
+        raise ToolError(f"inspectcode failed (exit {result.returncode}): {result.stderr}")
 
     if not raw_sarif.exists():
-        print("inspectcode produced no output")
-        return filtered_sarif, 0
+        raise ToolError("inspectcode produced no output")
 
     sarif = json.loads(raw_sarif.read_text())
     total_removed = 0
@@ -175,14 +175,10 @@ def run_similarity(output_dir: Path, threshold: float) -> tuple[Path, int, int]:
     print(f"Running: {' '.join(cmd)}")
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        print(f"similarity-csharp failed (exit {result.returncode}):")
-        if result.stderr:
-            print(result.stderr)
-        return report_path, 0, 0
+        raise ToolError(f"similarity-csharp failed (exit {result.returncode}): {result.stderr}")
 
     if not report_path.exists():
-        print("similarity-csharp produced no output")
-        return report_path, 0, 0
+        raise ToolError("similarity-csharp produced no output")
 
     groups, total_lines = parse_similarity_report(report_path)
     return report_path, groups, total_lines
@@ -278,28 +274,35 @@ def main() -> None:
         generated_sln = True
 
     has_issues = False
+    tool_failed = False
 
     if run_inspect:
         print("\n── inspectcode ──")
-        sarif_path, issue_count = run_inspectcode(sln_path or TEST_PROJECT, output_dir, args.severity)
-        print(f"\nInspectCode results ({sarif_path}):")
-        print_inspect_summary(sarif_path)
-        if issue_count > 0:
-            has_issues = True
+        try:
+            sarif_path, issue_count = run_inspectcode(sln_path or TEST_PROJECT, output_dir, args.severity)
+            print(f"\nInspectCode results ({sarif_path}):")
+            print_inspect_summary(sarif_path)
+            has_issues |= issue_count > 0
+        except ToolError as e:
+            print(e, file=sys.stderr)
+            tool_failed = True
 
     if run_sim:
         print("\n── similarity-csharp ──")
-        report_path, groups, total_lines = run_similarity(output_dir, args.threshold)
-        print(f"\nSimilarity results ({report_path}):")
-        print_similarity_summary(groups, total_lines)
-        if groups > 0:
-            has_issues = True
+        try:
+            report_path, groups, total_lines = run_similarity(output_dir, args.threshold)
+            print(f"\nSimilarity results ({report_path}):")
+            print_similarity_summary(groups, total_lines)
+            has_issues |= groups > 0
+        except ToolError as e:
+            print(e, file=sys.stderr)
+            tool_failed = True
 
     if generated_sln and not args.keep_sln and sln_path and sln_path.exists():
         sln_path.unlink()
         print(f"\nCleaned up {sln_path.relative_to(ROOT)}")
 
-    sys.exit(1 if has_issues else 0)
+    sys.exit(2 if tool_failed else 1 if has_issues else 0)
 
 
 if __name__ == "__main__":

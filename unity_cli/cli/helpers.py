@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import functools
+import os
 from collections.abc import Callable
+from pathlib import PureWindowsPath
 from typing import Any
 
 import typer
@@ -52,6 +54,16 @@ def _exit_usage(message: str, usage: str) -> None:
 # =============================================================================
 # Per-command JSON helper
 # =============================================================================
+
+
+def absolute_output_path(path: str | None) -> str | None:
+    """Resolve a path against the shell's directory, because Unity has another one.
+
+    An absolute Windows path stays as it is even where the shell is not on Windows.
+    """
+    if not path or PureWindowsPath(path).is_absolute():
+        return path or None
+    return os.path.abspath(path)
 
 
 def _should_json(context: CLIContext, json_flag: bool) -> bool:
