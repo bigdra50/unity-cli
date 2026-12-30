@@ -224,7 +224,7 @@ namespace UnityBridge
             }
         }
 
-        private static int GetProcessIdForPort(int port)
+        internal static int GetProcessIdForPort(int port)
         {
             try
             {
@@ -296,7 +296,8 @@ namespace UnityBridge
             var psi = new ProcessStartInfo
             {
                 FileName = "/usr/sbin/lsof",
-                Arguments = $"-i :{port} -t",
+                // Without -sTCP:LISTEN, lsof also lists clients of the port, including this Editor
+                Arguments = $"-nP -iTCP:{port} -sTCP:LISTEN -t",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
