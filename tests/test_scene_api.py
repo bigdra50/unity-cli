@@ -200,4 +200,5 @@ class TestHierarchyCommand:
 
         assert result.exit_code == 0
         assert ("--depth 2 --cursor 50" in result.stderr) is has_more
+        assert ("--cursor" in result.stderr) is has_more
         assert "--cursor" not in result.stdout

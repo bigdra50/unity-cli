@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using NUnit.Framework;
@@ -19,10 +20,19 @@ namespace UnityBridge
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
             using var client = new TcpClient();
-            client.Connect(IPAddress.Loopback, port);
-            using var accepted = listener.AcceptTcpClient();
-            listener.Stop();
+            TcpClient accepted;
+            try
+            {
+                client.Connect(IPAddress.Loopback, port);
+                accepted = listener.AcceptTcpClient();
+                Assert.That(RelayServerLauncher.GetProcessIdForPort(port), Is.EqualTo(Process.GetCurrentProcess().Id));
+            }
+            finally
+            {
+                listener.Stop();
+            }
 
+            using var _ = accepted;
             Assert.That(RelayServerLauncher.GetProcessIdForPort(port), Is.EqualTo(-1));
         }
     }

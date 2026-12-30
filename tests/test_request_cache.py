@@ -232,8 +232,11 @@ class TestInFlightResults:
 
     async def _run_concurrently(self, cache: RequestCache, response: dict[str, Any] | Exception) -> list[Any]:
         release = asyncio.Event()
+        executions = 0
 
         async def execute() -> dict[str, Any]:
+            nonlocal executions
+            executions += 1
             await release.wait()
             if isinstance(response, Exception):
                 raise response
@@ -243,7 +246,9 @@ class TestInFlightResults:
         await asyncio.sleep(0)
         await asyncio.sleep(0)
         release.set()
-        return await asyncio.gather(*tasks, return_exceptions=True)
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        assert executions == 1
+        return results
 
     @pytest.mark.parametrize(
         "response",
