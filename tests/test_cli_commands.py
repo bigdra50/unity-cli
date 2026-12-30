@@ -1,0 +1,86 @@
+"""Tests for how CLI commands call the API and present its results."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from typer.testing import CliRunner
+
+from unity_cli.cli.app import app
+from unity_cli.cli.exit_codes import ExitCode
+from unity_cli.cli.output import OutputMode, configure_output
+from unity_cli.hub.project import BuildSettings
+
+
+@pytest.fixture
+def client() -> Iterator[MagicMock]:
+    with patch("unity_cli.client.UnityClient") as cls:
+        yield cls.return_value
+    configure_output(OutputMode.PRETTY)
+
+
+@pytest.mark.parametrize(
+    ("final", "exit_code"),
+    [
+        ({"running": False, "message": "Test run was stale and has been reset"}, ExitCode.TEST_FAILURE),
+        ({"running": False, "passed": 1, "failed": 0}, 0),
+    ],
+)
+def test_tests_run_fails_without_results(client: MagicMock, final: dict[str, object], exit_code: int) -> None:
+    client.tests.status.return_value = final
+    with patch("time.sleep"):
+        result = CliRunner().invoke(app, ["tests", "run", "edit"])
+    assert result.exit_code == exit_code
+
+
+@pytest.mark.parametrize("name", ["item[red]", "foo[/x]", "a\\[b]"])
+@pytest.mark.parametrize("mode", ["--pretty", "--no-pretty"])
+def test_uitree_names_are_printed_verbatim(client: MagicMock, name: str, mode: str) -> None:
+    element = {"ref": "ref_1", "type": "Label", "name": name, "classes": [], "path": f"/{name}"}
+    client.uitree.query.return_value = {"matches": [element], "count": 1}
+    client.uitree.inspect.return_value = element
+    client.uitree.dump.return_value = {"panel": "P", "elementCount": 1, "tree": f'Label "{name}"'}
+
+    for args in (["query", "-p", "P"], ["inspect", "ref_1"], ["dump", "-p", "P"]):
+        result = CliRunner().invoke(app, [mode, "uitree", *args])
+        assert result.exit_code == 0, result.exception
+        assert name in result.stdout
+
+
+def test_output_paths_are_relative_to_the_shell(
+    client: MagicMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    CliRunner().invoke(app, ["screenshot", "-s", "scene", "-p", "./out.png"])
+    CliRunner().invoke(app, ["screenshot", "--burst", "-o", "frames"])
+    CliRunner().invoke(app, ["recorder", "start", "-o", "rec"])
+
+    cwd = os.getcwd()
+    assert client.screenshot.capture.call_args.kwargs["path"] == os.path.join(cwd, "out.png")
+    assert client.screenshot.burst.call_args.kwargs["output_dir"] == os.path.join(cwd, "frames")
+    assert client.recorder.start.call_args.kwargs["output_dir"] == os.path.join(cwd, "rec")
+
+
+def test_build_scene_paths_keep_spaces(tmp_path: Path) -> None:
+    settings = tmp_path / "ProjectSettings" / "EditorBuildSettings.asset"
+    settings.parent.mkdir()
+    settings.write_text(
+        "EditorBuildSettings:\n  m_Scenes:\n"
+        "  - enabled: 1\n    path: Assets/My Scene.unity\n    guid: 1\n"
+        '  - enabled: 0\n    path: "Assets/\\u65E5.unity"\n    guid: 2\n'
+        "  - enabled: 1\n    path: 'Assets/It''s.unity'\n    guid: 3\n",
+        encoding="utf-8",
+    )
+
+    scenes = BuildSettings.from_file(tmp_path).scenes
+
+    assert [(s.path, s.enabled) for s in scenes] == [
+        ("Assets/My Scene.unity", True),
+        ("Assets/日.unity", False),
+        ("Assets/It's.unity", True),
+    ]

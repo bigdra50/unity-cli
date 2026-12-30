@@ -17,6 +17,7 @@ from unity_cli.cli.output import (
     print_line,
     print_plain_table,
     print_success,
+    print_verbatim,
     sanitize_tsv,
 )
 from unity_cli.exceptions import UnityCLIError
@@ -86,11 +87,11 @@ def uitree_dump(
             # Tree output for a specific panel
             panel_name = result.get("panel", panel)
             element_count = result.get("elementCount", 0)
-            print_line(f"Panel: {panel_name} ({element_count} elements)\n")
+            print_verbatim(f"Panel: {panel_name} ({element_count} elements)\n")
 
             tree_text = result.get("tree", "")
             if tree_text:
-                print_line(tree_text)
+                print_verbatim(tree_text)
         else:
             # Panel list
             panels = result.get("panels", [])
@@ -157,7 +158,7 @@ def uitree_query(
         else:
             matches = result.get("matches", [])
             count = result.get("count", len(matches))
-            print_line(f'Found {count} elements in "{panel}":\n')
+            print_verbatim(f'Found {count} elements in "{panel}":\n')
 
             if not matches:
                 print_line("[dim]No matching elements[/dim]")
@@ -165,7 +166,7 @@ def uitree_query(
 
             for elem in matches:
                 for line in _format_query_match(elem):
-                    print_line(line)
+                    print_verbatim(line)
 
     except UnityCLIError as e:
         _handle_error(e)
@@ -229,7 +230,7 @@ def uitree_inspect(
             _print_inspect_element_plain(result)
         else:
             for line in _format_inspect_element(result):
-                print_line(line)
+                print_verbatim(line)
 
     except UnityCLIError as e:
         _handle_error(e)
@@ -696,7 +697,7 @@ def uitree_monkey(
         )
         if result.errors:
             for e in result.errors:
-                print_line(f"  Error: {e.get('message', '')}")
+                print_verbatim(f"  Error: {e.get('message', '')}")
 
 
 # =============================================================================
@@ -762,7 +763,7 @@ def _print_diff_result(result: dict[str, Any]) -> None:
     for e in result.get("removed", []):
         print_line(f"  - {escape(str(e['name']))} ({escape(str(e['type']))})")
     for e in result.get("changed", []):
-        print_line(f"  ~ {escape(str(e['name']))}: {e['baseline_classes']} -> {e['current_classes']}")
+        print_verbatim(f"  ~ {e['name']}: {e['baseline_classes']} -> {e['current_classes']}")
     if not result.get("added") and not result.get("removed") and not result.get("changed"):
         print_success("No changes detected")
 

@@ -137,6 +137,19 @@ class ProjectSettings:
         )
 
 
+def _unquote_yaml(value: str) -> str:
+    """Unity quotes paths that would not be plain YAML scalars, e.g. non-ASCII ones."""
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        try:
+            unquoted: str = json.loads(value)
+            return unquoted
+        except json.JSONDecodeError:
+            return value[1:-1]
+    if len(value) >= 2 and value[0] == value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    return value
+
+
 @dataclass(frozen=True)
 class BuildScene:
     """Scene included in build."""
@@ -163,9 +176,9 @@ class BuildSettings:
         scenes: list[BuildScene] = []
 
         # Parse scenes using regex (simple YAML parsing)
-        scene_blocks = re.findall(r"-\s+enabled:\s*(\d+)\s+path:\s*([^\s]+)", content)
+        scene_blocks = re.findall(r"-\s+enabled:\s*(\d+)\s+path:[ \t]*(\S.*?)[ \t]*$", content, re.MULTILINE)
         for enabled_str, path in scene_blocks:
-            scenes.append(BuildScene(path=path, enabled=enabled_str == "1"))
+            scenes.append(BuildScene(path=_unquote_yaml(path), enabled=enabled_str == "1"))
 
         return cls(scenes=scenes)
 

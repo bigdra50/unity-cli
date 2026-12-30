@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Annotated
 
 import typer
@@ -112,7 +113,7 @@ def _capture(
     try:
         result = context.client.screenshot.capture(
             source=source,  # type: ignore[arg-type]
-            path=path,
+            path=os.path.abspath(path) if path else None,  # Unity has a different working directory
             super_size=super_size,
             width=width,
             height=height,
@@ -170,7 +171,7 @@ def _burst(
             width=width or 1920,
             height=height or 1080,
             camera=camera_name,
-            output_dir=output_dir,
+            output_dir=os.path.abspath(output_dir) if output_dir else None,
         )
 
         if _should_json(context, json_flag):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Annotated, Any
 
 import typer
@@ -92,7 +93,7 @@ def recorder_start(
             width=width or 1920,
             height=height or 1080,
             camera=camera_name,
-            output_dir=output_dir,
+            output_dir=os.path.abspath(output_dir) if output_dir else None,  # Unity has a different cwd
         )
 
         if _should_json(context, json_flag):
