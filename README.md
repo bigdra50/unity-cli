@@ -461,7 +461,7 @@ u config init --force                  # Overwrite existing
 |--------|-------------|---------|
 | `--depth`, `-d` | Hierarchy depth | 1 (root only) |
 | `--page-size` | Page size | 50 |
-| `--cursor` | Pagination cursor | 0 |
+| `--cursor` | `nextCursor` of the previous page (use the same `--depth`) | 0 |
 
 ## Exit Codes
 
