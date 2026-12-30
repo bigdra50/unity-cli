@@ -69,7 +69,13 @@ namespace UnityBridge
         {
             Paused = false;
             ServerStarts = 0;
+            ResetRetry();
+        }
+
+        private static void ResetRetry()
+        {
             _retryInterval = RetryIntervalSeconds;
+            _nextAttemptAt = EditorApplication.timeSinceStartup + _retryInterval;
         }
 
         /// <summary>
@@ -114,6 +120,7 @@ namespace UnityBridge
 
                 // The user may have connected, disconnected or changed the setting during the probe
                 if (!ConnectionSettings.AutoConnect || Paused || !IsIdle()) return;
+                if (host != ConnectionSettings.Host || port != ConnectionSettings.Port) return;
 
                 var launcher = RelayServerLauncher.Instance;
                 switch (Decide(portOpen, IsLocalHost(host), launcher.IsRunning, ServerStarts))
@@ -121,15 +128,14 @@ namespace UnityBridge
                     case Step.Connect:
                         await BridgeManager.Instance.ConnectAsync(host, port);
                         ServerStarts = 0;
-                        _retryInterval = RetryIntervalSeconds;
+                        ResetRetry();
                         EditorStateCache.SyncCurrentState();
                         break;
 
                     case Step.StartServer:
                         ServerStarts++;
                         // Whatever refused us is gone, so do not wait out the backoff for our own relay
-                        _retryInterval = RetryIntervalSeconds;
-                        _nextAttemptAt = EditorApplication.timeSinceStartup + _retryInterval;
+                        ResetRetry();
                         // Never kill what holds the port: it may be a relay other Editors use
                         launcher.Start(port, killExisting: false);
                         break;

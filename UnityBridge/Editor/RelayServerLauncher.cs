@@ -17,6 +17,7 @@ namespace UnityBridge
         private const string PackageSource = "git+https://github.com/bigdra50/unity-cli";
         private const string EditorPrefsKeyCommand = "UnityBridge.RelayServer.CustomCommand";
         private const string SessionStateKeyPid = "UnityBridge.RelayServer.Pid";
+        private const string SessionStateKeyStartTime = "UnityBridge.RelayServer.StartTime";
         private const string SessionStateKeyPort = "UnityBridge.RelayServer.Port";
 
         private static RelayServerLauncher _instance;
@@ -44,8 +45,8 @@ namespace UnityBridge
                 if (savedPid <= 0) return false;
                 try
                 {
-                    var process = Process.GetProcessById(savedPid);
-                    if (!process.HasExited)
+                    using var process = Process.GetProcessById(savedPid);
+                    if (!process.HasExited && IsSameStart(GetStartTime(process), SavedStartTime))
                     {
                         return true;
                     }
@@ -58,6 +59,27 @@ namespace UnityBridge
                 }
 
                 return false;
+            }
+        }
+
+        private static string SavedStartTime => SessionState.GetString(SessionStateKeyStartTime, "");
+
+        /// <summary>
+        /// The OS reuses PIDs, so a saved PID alone may name an unrelated process.
+        /// An unknown time counts as a match: some platforms do not report it.
+        /// </summary>
+        internal static bool IsSameStart(string current, string saved)
+            => string.IsNullOrEmpty(current) || string.IsNullOrEmpty(saved) || current == saved;
+
+        private static string GetStartTime(Process process)
+        {
+            try
+            {
+                return process.StartTime.ToUniversalTime().Ticks.ToString();
+            }
+            catch (Exception)
+            {
+                return "";
             }
         }
 
@@ -339,6 +361,74 @@ namespace UnityBridge
         }
 #endif
 
+        /// <summary>
+        /// Kill a process and everything it started. The launched process is usually uv, and
+        /// killing it alone leaves its child, the relay, listening. Whatever else holds the
+        /// port may be another Editor's relay, so the port is not used to find the child.
+        /// </summary>
+        private static void KillProcessTree(int pid)
+        {
+#if UNITY_EDITOR_WIN
+            RunAndRead("taskkill", $"/PID {pid} /T /F");
+#else
+            var descendants = FindDescendants(RunAndRead("/bin/ps", "-axo pid=,ppid="), pid);
+            KillProcess(pid);
+            foreach (var child in descendants)
+                KillProcess(child);
+#endif
+        }
+
+        private static string RunAndRead(string fileName, string arguments)
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = fileName,
+                Arguments = arguments,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                CreateNoWindow = true
+            });
+            if (process == null) return "";
+
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit(5000);
+            return output;
+        }
+
+        /// <summary>
+        /// Read "pid ppid" lines and return every direct and indirect child of the given process.
+        /// </summary>
+        internal static System.Collections.Generic.List<int> FindDescendants(string pidTable, int rootPid)
+        {
+            var childrenOf = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<int>>();
+            foreach (var line in pidTable.Split('\n'))
+            {
+                var parts = line.Split(new[] { ' ', '\t', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var pid) || !int.TryParse(parts[1], out var parent))
+                    continue;
+
+                if (!childrenOf.TryGetValue(parent, out var children))
+                    childrenOf[parent] = children = new System.Collections.Generic.List<int>();
+                children.Add(pid);
+            }
+
+            var found = new System.Collections.Generic.List<int>();
+            var pending = new System.Collections.Generic.Queue<int>();
+            pending.Enqueue(rootPid);
+            while (pending.Count > 0)
+            {
+                if (!childrenOf.TryGetValue(pending.Dequeue(), out var children)) continue;
+                foreach (var child in children)
+                {
+                    if (child == rootPid || found.Contains(child)) continue;
+                    found.Add(child);
+                    pending.Enqueue(child);
+                }
+            }
+
+            return found;
+        }
+
         private static void KillProcess(int pid)
         {
             try
@@ -467,6 +557,7 @@ namespace UnityBridge
 
                 // Save PID and port to SessionState for domain reload persistence
                 SessionState.SetInt(SessionStateKeyPid, _serverProcess.Id);
+                SessionState.SetString(SessionStateKeyStartTime, GetStartTime(_serverProcess));
                 SessionState.SetInt(SessionStateKeyPort, port);
 
                 BridgeLog.Info($"Relay Server started (PID: {_serverProcess.Id}, Port: {port})");
@@ -579,8 +670,6 @@ namespace UnityBridge
                 return;
             }
 
-            var port = CurrentPort;
-
             try
             {
                 BridgeLog.Verbose("Stopping Relay Server...");
@@ -588,8 +677,7 @@ namespace UnityBridge
                 // Try to stop via direct process reference first
                 if (_serverProcess != null && !_serverProcess.HasExited)
                 {
-                    _serverProcess.Kill();
-                    // Otherwise the port lookup below can find the same process while it exits
+                    KillProcessTree(_serverProcess.Id);
                     _serverProcess.WaitForExit(1000);
                 }
                 else
@@ -598,11 +686,8 @@ namespace UnityBridge
                     var savedPid = SessionState.GetInt(SessionStateKeyPid, -1);
                     if (savedPid <= 0) return;
                     BridgeLog.Verbose($"Killing server by saved PID: {savedPid}");
-                    KillProcess(savedPid);
+                    KillProcessTree(savedPid);
                 }
-
-                // The launched process is usually uv, and killing it leaves its child, the relay, listening
-                KillProcessOnPort(port);
             }
             catch (Exception ex)
             {
@@ -623,6 +708,7 @@ namespace UnityBridge
 
                 // Clear SessionState
                 SessionState.EraseInt(SessionStateKeyPid);
+                SessionState.EraseString(SessionStateKeyStartTime);
                 SessionState.EraseInt(SessionStateKeyPort);
 
                 BridgeLog.Info("Relay Server stopped");
