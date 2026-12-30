@@ -278,20 +278,13 @@ class InstanceRegistry:
             instance = self._instances.pop(instance_id)
             await instance.close_connection()
 
-            # Update default if needed
-            if self._default_instance_id == instance_id:
-                if self._instances:
-                    self._default_instance_id = next(iter(self._instances))
-                    logger.info(f"New default instance: {self._default_instance_id}")
-                else:
-                    self._default_instance_id = None
-
+            self._reassign_default_from(instance_id)
             logger.info(f"Unregistered instance: {instance_id}")
             return True
 
     async def disconnect_with_grace_period(
         self,
-        instance_id: str,
+        instance: UnityInstance,
         grace_period_ms: int,
     ) -> None:
         """
@@ -303,67 +296,55 @@ class InstanceRegistry:
         - If it was default, default is NOT changed
         - If it reconnects within grace period, it resumes as default
 
+        If a newer connection has already taken over the instance_id, only the
+        given connection is closed and the registration is left untouched.
+
         Args:
-            instance_id: The instance to disconnect
+            instance: The connection to disconnect
             grace_period_ms: Time to wait before full unregister (milliseconds)
         """
-        instance = self._instances.get(instance_id)
-        if not instance:
-            return
+        instance_id = instance.instance_id
 
-        was_reloading = instance.status == InstanceStatus.RELOADING
-        if not was_reloading:
-            was_reloading = is_instance_reloading(instance_id)
-            if was_reloading:
-                logger.info(f"Instance {instance_id} detected as reloading via status file")
-        was_default = self._default_instance_id == instance_id
+        async with self._lock:
+            # Decide and update without awaiting, so no registration can slip in between
+            # (model: formal/relay/RelayLifecycle.tla, CleanupOwn)
+            if self._instances.get(instance_id) is instance:
+                was_reloading = instance.status == InstanceStatus.RELOADING
+                if not was_reloading:
+                    was_reloading = is_instance_reloading(instance_id)
+                    if was_reloading:
+                        logger.info(f"Instance {instance_id} detected as reloading via status file")
 
-        # Close connection but keep tracking
+                del self._instances[instance_id]
+                if was_reloading and grace_period_ms > 0:
+                    self._start_grace_period(instance_id, grace_period_ms)
+                else:
+                    self._reassign_default_from(instance_id)
+                    logger.info(f"Unregistered instance: {instance_id}")
+
         await instance.close_connection()
 
-        if was_reloading and grace_period_ms > 0:
-            # Enter grace period - remove from instances but track for reconnection
+    def _start_grace_period(self, instance_id: str, grace_period_ms: int) -> None:
+        """Remember a reloading instance until it reconnects or the period expires."""
+        was_default = self._default_instance_id == instance_id
+        self._was_default[instance_id] = was_default
+        logger.info(f"Instance {instance_id} entering grace period ({grace_period_ms}ms, was_default={was_default})")
+
+        async def grace_period_timeout() -> None:
+            await asyncio.sleep(grace_period_ms / 1000)
             async with self._lock:
-                if instance_id in self._instances:
-                    del self._instances[instance_id]
+                self._grace_period_tasks.pop(instance_id, None)
+                if self._was_default.pop(instance_id, False):
+                    self._reassign_default_from(instance_id)
+                logger.info(f"Instance {instance_id} grace period expired, fully unregistered")
 
-                # Remember default status for restoration
-                self._was_default[instance_id] = was_default
+        self._grace_period_tasks[instance_id] = asyncio.create_task(grace_period_timeout())
 
-                # Don't change default during grace period
-                logger.info(
-                    f"Instance {instance_id} entering grace period ({grace_period_ms}ms, was_default={was_default})"
-                )
-
-            # Start grace period timer
-            async def grace_period_timeout() -> None:
-                try:
-                    await asyncio.sleep(grace_period_ms / 1000)
-                    # Grace period expired - fully unregister
-                    async with self._lock:
-                        if instance_id in self._grace_period_tasks:
-                            del self._grace_period_tasks[instance_id]
-                        was_default_expired = self._was_default.pop(instance_id, False)
-
-                        # Now update default if needed
-                        if was_default_expired and self._default_instance_id == instance_id:
-                            if self._instances:
-                                self._default_instance_id = next(iter(self._instances))
-                                logger.info(f"Grace period expired. New default: {self._default_instance_id}")
-                            else:
-                                self._default_instance_id = None
-                                logger.info("Grace period expired. No instances remaining.")
-
-                        logger.info(f"Instance {instance_id} grace period expired, fully unregistered")
-                except asyncio.CancelledError:
-                    # Reconnected during grace period
-                    pass
-
-            task = asyncio.create_task(grace_period_timeout())
-            self._grace_period_tasks[instance_id] = task
-        else:
-            # Immediate unregister (not reloading or grace period disabled)
-            await self.unregister(instance_id)
+    def _reassign_default_from(self, instance_id: str) -> None:
+        """Pick another default if the removed instance was the default."""
+        if self._default_instance_id == instance_id:
+            self._default_instance_id = next(iter(self._instances), None)
+            logger.info(f"New default instance: {self._default_instance_id}")
 
     def get(self, instance_id: str) -> UnityInstance | None:
         """Get an instance by ID"""
@@ -380,6 +361,8 @@ class InstanceRegistry:
         if instance_id not in self._instances:
             return False
         self._default_instance_id = instance_id
+        # An explicit choice wins over restoring the previous default after its reload
+        self._was_default.clear()
         logger.info(f"Set default instance: {instance_id}")
         return True
 

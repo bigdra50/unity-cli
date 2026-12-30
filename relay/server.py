@@ -261,19 +261,19 @@ class RelayServer:
             bridge_version=bridge_version,
         )
 
-        # Send registration response
-        response = RegisteredMessage(
-            success=True,
-            heartbeat_interval_ms=HEARTBEAT_INTERVAL_MS,
-        )
-        await write_frame(writer, response.to_dict())
-
-        # Start heartbeat task
-        heartbeat_task = asyncio.create_task(self._heartbeat_loop(instance_id))
+        # No await between register() and this try: from here on, `finally` undoes the registration
+        heartbeat_task = asyncio.create_task(self._heartbeat_loop(instance))
         self._heartbeat_tasks[instance_id] = heartbeat_task
 
-        # Handle messages from Unity
         try:
+            # Send registration response
+            response = RegisteredMessage(
+                success=True,
+                heartbeat_interval_ms=HEARTBEAT_INTERVAL_MS,
+            )
+            await write_frame(writer, response.to_dict())
+
+            # Handle messages from Unity
             while self._running and instance.is_connected:
                 try:
                     msg = await asyncio.wait_for(
@@ -287,13 +287,13 @@ class RelayServer:
                     # independently tracks liveness with 3-retry logic.
                     continue
         finally:
-            # Cleanup
-            if instance_id in self._heartbeat_tasks:
-                self._heartbeat_tasks[instance_id].cancel()
+            # A newer connection may already own instance_id (takeover): clean up only our own
+            heartbeat_task.cancel()
+            if self._heartbeat_tasks.get(instance_id) is heartbeat_task:
                 del self._heartbeat_tasks[instance_id]
 
             # Use grace period for RELOADING instances
-            await self.registry.disconnect_with_grace_period(instance_id, self.reload_grace_period_ms)
+            await self.registry.disconnect_with_grace_period(instance, self.reload_grace_period_ms)
 
     async def _handle_unity_message(
         self,
@@ -310,7 +310,7 @@ class RelayServer:
             try:
                 status = InstanceStatus(status_str)
                 old_status = instance.status
-                self.registry.update_status(instance.instance_id, status, detail)
+                instance.set_status(status, detail)
                 # Process queued commands when Unity transitions from BUSY to READY
                 if old_status == InstanceStatus.BUSY and status == InstanceStatus.READY:
                     await self._process_queue(instance)
@@ -339,7 +339,7 @@ class RelayServer:
         else:
             logger.warning(f"Unknown Unity message type: {msg_type}")
 
-    async def _heartbeat_loop(self, instance_id: str) -> None:
+    async def _heartbeat_loop(self, instance: UnityInstance) -> None:
         """
         Send periodic heartbeats to Unity instance.
 
@@ -355,58 +355,56 @@ class RelayServer:
                 # Wait before sending next PING
                 await asyncio.sleep(HEARTBEAT_INTERVAL_MS / 1000)
 
-                instance = self.registry.get(instance_id)
-                if not instance or not instance.is_connected:
+                if instance.writer is None or not instance.is_connected:
                     break
 
-                # Determine timeout based on instance state
-                if instance.status == InstanceStatus.RELOADING:
-                    timeout_ms = RELOAD_TIMEOUT_MS
-                else:
-                    timeout_ms = HEARTBEAT_TIMEOUT_MS
+                if await self._ping(instance, instance.writer):
+                    consecutive_failures = 0
+                    continue
 
-                # Create event for PONG response (Single Outstanding PING)
-                pong_event = asyncio.Event()
-                self._pending_pongs[instance_id] = pong_event
-
-                try:
-                    # Send PING
-                    ping = PingMessage()
-                    await write_frame(instance.writer, ping.to_dict())
-                    logger.debug(f"PING sent to {instance_id}")
-
-                    # Wait for PONG with timeout
-                    try:
-                        await asyncio.wait_for(pong_event.wait(), timeout=timeout_ms / 1000)
-                        # PONG received - reset failure counter
-                        consecutive_failures = 0
-                        logger.debug(f"Heartbeat OK for {instance_id}")
-
-                    except TimeoutError:
-                        consecutive_failures += 1
-                        logger.warning(
-                            f"Heartbeat timeout for {instance_id} ({consecutive_failures}/{HEARTBEAT_MAX_RETRIES})"
-                        )
-
-                        if consecutive_failures >= HEARTBEAT_MAX_RETRIES:
-                            logger.error(f"Heartbeat failed {HEARTBEAT_MAX_RETRIES} times, disconnecting {instance_id}")
-                            break
-
-                except Exception as e:
-                    logger.warning(f"Failed to send heartbeat to {instance_id}: {e}")
-                    consecutive_failures += 1
-                    if consecutive_failures >= HEARTBEAT_MAX_RETRIES:
-                        break
-
-                finally:
-                    # Cleanup pending pong
-                    self._pending_pongs.pop(instance_id, None)
+                consecutive_failures += 1
+                logger.warning(
+                    f"Heartbeat failed for {instance.instance_id} ({consecutive_failures}/{HEARTBEAT_MAX_RETRIES})"
+                )
+                if consecutive_failures >= HEARTBEAT_MAX_RETRIES:
+                    logger.error(f"No heartbeat, disconnecting {instance.instance_id}")
+                    self._abort_connection(instance)
+                    break
 
         except asyncio.CancelledError:
             pass
+
+    async def _ping(self, instance: UnityInstance, writer: asyncio.StreamWriter) -> bool:
+        """Send one PING and wait for its PONG (Single Outstanding PING)."""
+        instance_id = instance.instance_id
+        timeout_ms = RELOAD_TIMEOUT_MS if instance.status == InstanceStatus.RELOADING else HEARTBEAT_TIMEOUT_MS
+
+        pong_event = asyncio.Event()
+        self._pending_pongs[instance_id] = pong_event
+        try:
+            await write_frame(writer, PingMessage().to_dict())
+            logger.debug(f"PING sent to {instance_id}")
+            await asyncio.wait_for(pong_event.wait(), timeout=timeout_ms / 1000)
+            logger.debug(f"Heartbeat OK for {instance_id}")
+            return True
+        except TimeoutError:
+            return False
+        except Exception as e:
+            logger.warning(f"Failed to send heartbeat to {instance_id}: {e}")
+            return False
         finally:
-            # Cleanup on exit
-            self._pending_pongs.pop(instance_id, None)
+            # Cleanup pending pong (unless a newer connection replaced it)
+            if self._pending_pongs.get(instance_id) is pong_event:
+                del self._pending_pongs[instance_id]
+
+    @staticmethod
+    def _abort_connection(instance: UnityInstance) -> None:
+        """Drop the socket; the connection handler then sees EOF and unregisters the instance.
+
+        abort() instead of close(): close() waits for unsent data, which a dead peer never reads.
+        """
+        if instance.writer is not None:
+            instance.writer.transport.abort()
 
     async def _process_queue(self, instance: UnityInstance) -> None:
         """
