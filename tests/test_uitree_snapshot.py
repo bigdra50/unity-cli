@@ -132,3 +132,35 @@ class TestListDelete:
 
     def test_delete_nonexistent(self, store: SnapshotStore) -> None:
         assert store.delete("nonexistent") is False
+
+
+class TestDiffAfterReload:
+    """Unity numbers elements anew after a domain reload."""
+
+    @staticmethod
+    def _tree(first_ref: int, active: str) -> dict[str, Any]:
+        def node(offset: int, name: str, classes: list[str], *children: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "ref": f"ref_{first_ref + offset}",
+                "name": name,
+                "type": "VisualElement",
+                "classes": classes,
+                "children": list(children),
+            }
+
+        return {
+            "tree": node(
+                0, "Root", [], node(1, "", ["a"]), node(2, "", ["b"]), node(3, "Tab", [active], node(4, "", []))
+            )
+        }
+
+    def test_same_ui_has_no_difference(self, store: SnapshotStore) -> None:
+        store.save("s", self._tree(1, "on"))
+        result = store.diff("s", self._tree(100, "on"))
+        assert (result["added"], result["removed"], result["changed"]) == ([], [], [])
+
+    def test_class_change_is_reported_as_changed(self, store: SnapshotStore) -> None:
+        store.save("s", self._tree(1, "on"))
+        result = store.diff("s", self._tree(100, "off"))
+        assert (result["added"], result["removed"]) == ([], [])
+        assert [(c["name"], c["ref"]) for c in result["changed"]] == [("Tab", "ref_103")]

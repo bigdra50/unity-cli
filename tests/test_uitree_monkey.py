@@ -101,6 +101,11 @@ class TestErrorHandling:
         assert len(result.errors) == 1
         assert result.errors[0]["message"] == "NullRef"
 
+    def test_unhandled_exceptions_count_as_errors(self, sut: MonkeyRunner, mock_console: MagicMock) -> None:
+        mock_console.get.return_value = {"entries": []}
+        sut.run(panel="GameView", count=1)
+        assert set(mock_console.get.call_args.kwargs["types"]) == {"error", "assert", "exception"}
+
     def test_stop_on_error(self, sut: MonkeyRunner, mock_console: MagicMock) -> None:
         mock_console.get.side_effect = [
             {"entries": [{"message": "Error!"}]},

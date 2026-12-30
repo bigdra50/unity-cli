@@ -104,7 +104,7 @@ class TestSmoke:
         for btn in self.BUTTONS:
             uitree.click(panel=PANEL, name=btn)
             time.sleep(0.2)
-        errors = console.get(types=["error"])
+        errors = console.get(types=["error", "assert", "exception"])
         assert errors.get("entries", []) == []
 
     def test_all_tabs_clickable_without_errors(self, uitree: UITreeAPI, console: ConsoleAPI) -> None:
@@ -112,7 +112,7 @@ class TestSmoke:
         for tab in self.TABS:
             uitree.click(panel=PANEL, name=tab)
             time.sleep(0.2)
-        errors = console.get(types=["error"])
+        errors = console.get(types=["error", "assert", "exception"])
         assert errors.get("entries", []) == []
 
 

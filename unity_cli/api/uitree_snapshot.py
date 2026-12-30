@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -14,20 +15,34 @@ SNAPSHOT_NAME_RE = re.compile(r"^[\w.\-]+$")
 
 
 def _flatten_tree(root: dict[str, Any], out: list[dict[str, Any]]) -> None:
-    """Iteratively flatten a tree into a list of elements."""
-    stack = [root]
+    """Iteratively flatten a tree into a list of elements.
+
+    Each element gets a path of type, name and position among like siblings,
+    because Unity assigns new refs after a domain reload.
+    """
+    stack = [(root, _path_segment(root, 0))]
     while stack:
-        node = stack.pop()
+        node, path = stack.pop()
         out.append(
             {
+                "path": path,
                 "ref": node.get("ref", ""),
                 "name": node.get("name", ""),
                 "type": node.get("type", ""),
                 "classes": sorted(node.get("classes", [])),
             }
         )
-        for child in reversed(node.get("children", [])):
-            stack.append(child)
+        seen: Counter[str] = Counter()
+        children: list[tuple[dict[str, Any], str]] = []
+        for child in node.get("children", []):
+            segment = _path_segment(child, 0)
+            children.append((child, f"{path}/{_path_segment(child, seen[segment])}"))
+            seen[segment] += 1
+        stack.extend(reversed(children))
+
+
+def _path_segment(node: dict[str, Any], index: int) -> str:
+    return f"{node.get('type', '')}#{node.get('name', '')}[{index}]"
 
 
 class SnapshotStore:
@@ -96,16 +111,13 @@ def _collect_elements(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _compare_elements(baseline: list[dict[str, Any]], current: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compare two flattened element lists by name."""
-    baseline_by_ref = {e["ref"]: e for e in baseline if e["ref"]}
-    current_by_ref = {e["ref"]: e for e in current if e["ref"]}
+    """Compare two flattened element lists by position in the tree."""
+    baseline_by_path = {e["path"]: e for e in baseline}
+    current_by_path = {e["path"]: e for e in current}
 
-    baseline_refs = set(baseline_by_ref)
-    current_refs = set(current_by_ref)
-
-    added = [current_by_ref[r] for r in sorted(current_refs - baseline_refs)]
-    removed = [baseline_by_ref[r] for r in sorted(baseline_refs - current_refs)]
-    changed = _find_class_changes(baseline_by_ref, current_by_ref, baseline_refs & current_refs)
+    added = [e for path, e in current_by_path.items() if path not in baseline_by_path]
+    removed = [e for path, e in baseline_by_path.items() if path not in current_by_path]
+    changed = _find_class_changes(baseline_by_path, current_by_path)
 
     return {
         "baseline_count": len(baseline),
@@ -117,20 +129,19 @@ def _compare_elements(baseline: list[dict[str, Any]], current: list[dict[str, An
 
 
 def _find_class_changes(
-    baseline_by_ref: dict[str, dict[str, Any]],
-    current_by_ref: dict[str, dict[str, Any]],
-    common_refs: set[str],
+    baseline_by_path: dict[str, dict[str, Any]],
+    current_by_path: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Find elements with changed USS classes."""
     changed: list[dict[str, Any]] = []
-    for r in sorted(common_refs):
-        b = baseline_by_ref[r]
-        c = current_by_ref[r]
-        if b["classes"] != c["classes"]:
+    for path, c in current_by_path.items():
+        b = baseline_by_path.get(path)
+        if b is not None and b["classes"] != c["classes"]:
             changed.append(
                 {
-                    "ref": r,
-                    "name": b.get("name", r),
+                    "ref": c["ref"],
+                    "path": path,
+                    "name": c["name"],
                     "baseline_classes": b["classes"],
                     "current_classes": c["classes"],
                 }
