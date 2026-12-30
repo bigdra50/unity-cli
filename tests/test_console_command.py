@@ -23,11 +23,11 @@ def _mode(request: pytest.FixtureRequest) -> Iterator[None]:
 
 @pytest.mark.usefixtures("_mode")
 def test_message_and_stacktrace_are_printed_verbatim(capsys: pytest.CaptureFixture[str]) -> None:
-    entry = {"timestamp": "12:00:00", "type": "log", "message": MESSAGE, "stackTrace": "at Foo[T] () [/a]\\\\"}
+    entry = {"type": "log", "message": MESSAGE, "stackTrace": "at Foo[T] () [/a]\\\\"}
 
     _print_console_entries([entry], include_stacktrace=True)
 
-    assert capsys.readouterr().out.splitlines() == [f"12:00:00 log {MESSAGE}", "  at Foo[T] () [/a]\\\\"]
+    assert capsys.readouterr().out.splitlines() == [f"log {MESSAGE}", "  at Foo[T] () [/a]\\\\"]
 
 
 def test_piped_output_drops_carriage_returns(capsys: pytest.CaptureFixture[str]) -> None:
@@ -37,7 +37,7 @@ def test_piped_output_drops_carriage_returns(capsys: pytest.CaptureFixture[str])
     finally:
         configure_output(OutputMode.PRETTY)
 
-    assert capsys.readouterr().out == " log x\n  at A ()\n  at B ()\n"
+    assert capsys.readouterr().out == "log x\n  at A ()\n  at B ()\n"
 
 
 @pytest.mark.parametrize(

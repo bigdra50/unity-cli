@@ -155,7 +155,7 @@ def _warn_deprecated_console_opts(verbose_legacy: bool, count: int | None, filte
 
 def _print_console_entries(entries: list[dict[str, Any]], include_stacktrace: bool) -> None:
     for entry in entries:
-        print_verbatim(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
+        print_verbatim(f"{entry.get('type', 'log')} {entry.get('message', '')}")
         if include_stacktrace and entry.get("stackTrace"):
             for st_line in entry["stackTrace"].split("\n"):
                 print_verbatim(f"  {st_line}")
