@@ -5,11 +5,10 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 import typer
-from rich.markup import escape
 
 from unity_cli.cli.context import CLIContext
 from unity_cli.cli.helpers import _handle_error, _should_json
-from unity_cli.cli.output import print_json, print_line, print_success, print_warning
+from unity_cli.cli.output import print_json, print_success, print_verbatim, print_warning
 from unity_cli.exceptions import UnityCLIError
 
 console_app = typer.Typer(
@@ -150,18 +149,12 @@ def _warn_deprecated_console_opts(verbose_legacy: bool, count: int | None, filte
             print_warning(msg)
 
 
-def _print_verbatim(text: str) -> None:
-    # escape() doubles trailing backslashes when nothing follows them
-    body = text.rstrip("\\")
-    print_line(escape(body) + text[len(body) :])
-
-
 def _print_console_entries(entries: list[dict[str, Any]], include_stacktrace: bool) -> None:
     for entry in entries:
-        _print_verbatim(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
+        print_verbatim(f"{entry.get('timestamp', '')} {entry.get('type', 'log')} {entry.get('message', '')}")
         if include_stacktrace and entry.get("stackTrace"):
             for st_line in entry["stackTrace"].split("\n"):
-                _print_verbatim(f"  {st_line}")
+                print_verbatim(f"  {st_line}")
 
 
 @console_app.command("clear")

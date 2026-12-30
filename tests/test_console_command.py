@@ -9,7 +9,7 @@ import pytest
 from unity_cli.cli.commands.console import _print_console_entries
 from unity_cli.cli.output import OutputMode, configure_output
 
-MESSAGE = r"[info] items[i] = [/Assets/foo] [bold]x[/bold] \[red] C:\dir" + "\\"
+MESSAGE = r"[info] items[i] = [/Assets/foo] [bold]x[/bold] \[red] \[0-9]+ :warning: C:\dir" + "\\"
 
 
 @pytest.fixture(params=[OutputMode.PLAIN, OutputMode.PRETTY])
