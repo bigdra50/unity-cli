@@ -68,6 +68,17 @@ async def test_unresponsive_unity_is_disconnected(relay: RelayServer, monkeypatc
     await _until(lambda: relay.registry.get(INSTANCE) is None)
 
 
+async def test_unity_that_stops_reading_is_disconnected(relay: RelayServer, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(relay_server, "HEARTBEAT_INTERVAL_MS", 10)
+    monkeypatch.setattr(relay_server, "HEARTBEAT_TIMEOUT_MS", 20)
+    _unity = await _connect(relay)
+    instance = relay.registry.get(INSTANCE)
+    assert instance is not None and instance.writer is not None
+    instance.writer.write(b"x" * 50_000_000)  # more than the socket buffers hold: drain() now blocks
+
+    await _until(lambda: relay.registry.get(INSTANCE) is None)
+
+
 async def test_explicit_default_survives_reconnect_of_previous_default(relay: RelayServer) -> None:
     other = "/lifecycle-test/ProjectB"
     _, writer = await _connect(relay)

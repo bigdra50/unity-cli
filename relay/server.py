@@ -382,9 +382,11 @@ class RelayServer:
         pong_event = asyncio.Event()
         self._pending_pongs[instance_id] = pong_event
         try:
-            await write_frame(writer, PingMessage().to_dict())
-            logger.debug(f"PING sent to {instance_id}")
-            await asyncio.wait_for(pong_event.wait(), timeout=timeout_ms / 1000)
+            # Sending is inside the timeout: it blocks when the peer stops reading
+            async with asyncio.timeout(timeout_ms / 1000):
+                await write_frame(writer, PingMessage().to_dict())
+                logger.debug(f"PING sent to {instance_id}")
+                await pong_event.wait()
             logger.debug(f"Heartbeat OK for {instance_id}")
             return True
         except TimeoutError:
