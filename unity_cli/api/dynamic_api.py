@@ -88,16 +88,18 @@ class DynamicAPI:
         return self._filter_schema(full, namespace, type_name, method_name, limit, offset)
 
     def _get_unity_version_safe(self) -> str | None:
-        """Get Unity version from connected instance, or None."""
+        """Get the Unity version of the instance that requests go to, or None if that is unclear."""
         try:
             instances = self._conn.list_instances()
-            for inst in instances:
-                if inst.get("unity_version"):
-                    version: str = inst["unity_version"]
-                    return version
         except Exception:
-            pass
-        return None
+            return None
+
+        target = self._conn.instance
+        matching = [i for i in instances if _is_target_instance(i, target)] or instances
+        if len(matching) != 1:
+            return None
+        version: str | None = matching[0].get("unity_version")
+        return version or None
 
     def _filter_schema(
         self,
@@ -126,6 +128,12 @@ class DynamicAPI:
             "total": total,
             "hasMore": offset + limit < total,
         }
+
+
+def _is_target_instance(instance: dict[str, Any], target: str | None) -> bool:
+    if not target:
+        return bool(instance.get("is_default"))
+    return target in (instance.get("instance_id"), instance.get("project_name"), str(instance.get("ref_id")))
 
 
 def _filter_by_namespace(methods: list[dict[str, Any]], namespaces: list[str]) -> list[dict[str, Any]]:
