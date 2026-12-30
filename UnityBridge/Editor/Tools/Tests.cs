@@ -1,3 +1,4 @@
+#if UNITY_BRIDGE_TEST_FRAMEWORK
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -571,3 +572,23 @@ namespace UnityBridge.Tools
         }
     }
 }
+#else
+using Newtonsoft.Json.Linq;
+
+namespace UnityBridge.Tools
+{
+    /// <summary>
+    /// Stands in for the test commands in projects without com.unity.test-framework.
+    /// </summary>
+    [BridgeTool("tests")]
+    public static class Tests
+    {
+        public static bool IsRunning => false;
+
+        public static JObject HandleCommand(JObject parameters)
+            => throw new ProtocolException(
+                ErrorCode.CapabilityNotSupported,
+                "Test commands need the Test Framework package. Run: u package add com.unity.test-framework");
+    }
+}
+#endif
