@@ -395,7 +395,10 @@ namespace UnityBridge.Tools
                         ref _readbackBuffers[slot],
                         _rtRing[slot], 0, TextureFormat.RGBA32,
                         request => OnReadbackComplete(slot, frameIndex, request));
+#if UNITY_2022_3_OR_NEWER
+                    // Missing in 2021.3, where OnUpdate's QueuePlayerLoopUpdate has to be enough
                     req.forcePlayerLoopUpdate = true;
+#endif
                     _readbackRequests[slot] = req;
                 }
                 else
