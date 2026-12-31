@@ -5,7 +5,7 @@
 [![Maintainability](https://img.shields.io/badge/maintainability-A-brightgreen)](https://github.com/bigdra50/unity-cli/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](https://github.com/bigdra50/unity-cli)
-[![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](https://unity.com/)
+[![Unity](https://img.shields.io/badge/Unity-2021.3%2B-black?logo=unity)](https://unity.com/)
 [![openupm](https://img.shields.io/npm/v/com.bigdra50.unity-bridge?label=openupm&registry_uri=https://package.openupm.com)](https://openupm.com/packages/com.bigdra50.unity-bridge/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/bigdra50/unity-cli)
@@ -48,7 +48,7 @@ u menu context "DoSomething" -t "/Player"
 
 - [uv](https://docs.astral.sh/uv/) (Python パッケージマネージャー)
 - Python 3.11+
-- Unity 2022.3+
+- Unity 2021.3.18+
 - Unity Hub（`open`/`editor`コマンド使用時）
 
 ## クイックスタート
@@ -68,11 +68,11 @@ openupm add com.bigdra50.unity-bridge
 
 ### 2. 接続
 
-Unity Editorで `Window > Unity Bridge` を開き:
-1. Start Server をクリック（Relay Server起動）
-2. Connect をクリック（Unity → Relay接続）
+操作は不要です。Editorは起動時に自動で接続します。Relay Serverが既に動いていればそれに接続し、ポートが空いていれば起動します。初回はuvがRelayをダウンロードするため、時間がかかることがあります。
 
-ツールバー右側のインジケータで接続状態を確認でき、クリックで接続/切断をトグルできます。
+ツールバー右側のインジケータで接続状態を確認でき、クリックで接続/切断をトグルできます。自分で切断するかサーバーを止めると、もう一度接続するかEditorを再起動するまで切断したままになります。
+
+手動で接続したい場合は、`Window > Unity Bridge` で「Connect automatically」をオフにし、Start Server と Connect を使ってください。バッチモードでは自動接続しません。
 
 ### 3. CLIで操作
 

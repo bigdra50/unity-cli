@@ -119,6 +119,7 @@ namespace UnityBridge
                 {
                     if (GUILayout.Button("Start Server", GUILayout.Height(25)))
                     {
+                        BridgeAutoConnect.Resume();
                         launcher.Start(_port);
                     }
                 }
@@ -127,6 +128,7 @@ namespace UnityBridge
                 {
                     if (GUILayout.Button("Stop Server", GUILayout.Height(25)))
                     {
+                        BridgeAutoConnect.Pause();
                         launcher.Stop();
                     }
                 }
@@ -220,6 +222,15 @@ namespace UnityBridge
                 }
             }
 
+            var autoConnect = Helpers.ConnectionSettings.AutoConnect;
+            var newAutoConnect = EditorGUILayout.ToggleLeft(
+                "Connect automatically (starts a relay if none is running)", autoConnect);
+            if (newAutoConnect != autoConnect)
+            {
+                Helpers.ConnectionSettings.AutoConnect = newAutoConnect;
+                if (newAutoConnect) BridgeAutoConnect.Resume();
+            }
+
             EditorGUILayout.Space(5);
 
             var canConnect = _lastStatus == ConnectionStatus.Disconnected;
@@ -231,6 +242,7 @@ namespace UnityBridge
                 {
                     if (GUILayout.Button("Connect", GUILayout.Height(25)))
                     {
+                        BridgeAutoConnect.Resume();
                         ConnectAsync();
                     }
                 }
@@ -239,6 +251,7 @@ namespace UnityBridge
                 {
                     if (GUILayout.Button("Disconnect", GUILayout.Height(25)))
                     {
+                        BridgeAutoConnect.Pause();
                         DisconnectAsync();
                     }
                 }

@@ -5,7 +5,7 @@
 [![Maintainability](https://img.shields.io/badge/maintainability-A-brightgreen)](https://github.com/bigdra50/unity-cli/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)](https://github.com/bigdra50/unity-cli)
-[![Unity](https://img.shields.io/badge/Unity-2022.3%2B-black?logo=unity)](https://unity.com/)
+[![Unity](https://img.shields.io/badge/Unity-2021.3%2B-black?logo=unity)](https://unity.com/)
 [![openupm](https://img.shields.io/npm/v/com.bigdra50.unity-bridge?label=openupm&registry_uri=https://package.openupm.com)](https://openupm.com/packages/com.bigdra50.unity-bridge/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/bigdra50/unity-cli)
@@ -48,7 +48,7 @@ Key features:
 
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - Python 3.11+
-- Unity 2022.3+
+- Unity 2021.3.18+
 - Unity Hub (for `open`/`editor` commands)
 
 ## Quick Start
@@ -68,11 +68,11 @@ openupm add com.bigdra50.unity-bridge
 
 ### 2. Connection
 
-In Unity Editor, open `Window > Unity Bridge`:
-1. Click Start Server (launches Relay Server)
-2. Click Connect (Unity → Relay connection)
+Nothing to do: the Editor connects on startup. It joins a Relay Server that is already running, or starts one if the port is free. The first start can take a while because uv downloads the relay.
 
-The toolbar indicator (right side) shows connection status and allows toggle via click.
+The toolbar indicator (right side) shows connection status and allows toggle via click. After you disconnect or stop the server yourself, the Editor stays disconnected until you connect again or restart it.
+
+To connect by hand, turn off "Connect automatically" in `Window > Unity Bridge`, then use Start Server and Connect. Batch mode never connects automatically.
 
 ### 3. CLI Operations
 

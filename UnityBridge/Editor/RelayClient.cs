@@ -72,6 +72,11 @@ namespace UnityBridge
         private const int PongLockTimeoutMs = 3000;
         private const int StatusLockTimeoutMs = 5000;
 
+        /// <summary>
+        /// How long to wait for the relay to answer REGISTER. Settable for tests.
+        /// </summary>
+        internal int RegisterTimeoutMs { get; set; } = 10000;
+
         private readonly string _host;
         private readonly int _port;
         private int _heartbeatIntervalMs = ProtocolConstants.HeartbeatIntervalMs;
@@ -201,7 +206,7 @@ namespace UnityBridge
                 BridgeLog.Verbose($"Sent REGISTER: {InstanceId}");
 
                 // Wait for REGISTERED response
-                var response = await Framing.ReadFrameAsync(_stream, cancellationToken);
+                var response = await ReadRegisteredAsync(cancellationToken);
                 var msgType = response["type"]?.Value<string>();
 
                 if (msgType != MessageType.Registered)
@@ -235,6 +240,25 @@ namespace UnityBridge
                 await DisconnectInternalAsync();
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Without a limit, a program that accepts the connection but never answers
+        /// leaves the client in Connecting forever.
+        /// </summary>
+        private async Task<JObject> ReadRegisteredAsync(CancellationToken cancellationToken)
+        {
+            // Mono's NetworkStream ignores the token during a read, so race a delay instead
+            var read = Framing.ReadFrameAsync(_stream, cancellationToken);
+            if (await Task.WhenAny(read, Task.Delay(RegisterTimeoutMs, cancellationToken)) == read)
+                return await read;
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Observe the failure that closing the stream causes
+            _ = read.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            throw new TimeoutException(
+                $"No answer to REGISTER within {RegisterTimeoutMs}ms. Is {_host}:{_port} a relay server?");
         }
 
         /// <summary>
